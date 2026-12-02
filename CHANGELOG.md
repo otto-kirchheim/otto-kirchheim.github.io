@@ -2,6 +2,21 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-02 (253)
+
+### chore (Dep-Updates: @db-ux/* 6.4.1 -> 6.5.0, stylelint-use-logical 2.1.3 -> 3.0.0, diverse Patch/Minor)
+
+- `@db-ux/core-components`, `@db-ux/core-foundations`, `@db-ux/react-core-components`,
+  `@db-ux/agent-cli`, `@db-ux/core-eslint-plugin`, `@db-ux/core-stylelint` 6.4.1 -> 6.5.0:
+  `DBTable` bekommt aufklappbare Zeilen (`details`/`summary`) + Mobile-List-Fixes,
+  `DBPopover`-Trigger-Erkennung robuster. Kein Breaking Change fuer unseren Code (`DBTable` wird
+  weiterhin nicht verwendet, eigene `CustomTable` bleibt).
+- `stylelint-use-logical` 2.1.3 -> 3.0.0 (Major, benoetigt stylelint > 18 -- erfuellt).
+- Patch/Minor: `signature_pad`, `@types/react`, `@vitejs/plugin-react`, `eslint`,
+  `eslint-config-prettier`, `lint-staged`, `puppeteer`, `typescript-eslint`, `vite`.
+  `typescript` bleibt bewusst auf 6.0.3 (7.x noch nicht von typescript-eslint unterstuetzt).
+  Typecheck/Lint/Stylelint/Build/Tests gruen (2427 Tests).
+
 ## 2026-11-20 (252)
 
 ### chore (Prettier-Formatierung nachgezogen)
