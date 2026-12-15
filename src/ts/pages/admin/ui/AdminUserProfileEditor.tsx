@@ -11,6 +11,7 @@ import MyDialogFooter from '@/shared/ui/modal/MyDialogFooter';
 import MyModalHeader from '@/shared/ui/modal/MyModalHeader';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { BUNDESLAENDER, ENTGELTGRUPPEN_ALLE } from '@otto-kirchheim/nebengeld-shared';
 
 import { confirmDialog } from '@/shared/ui/dialog/confirmDialog';
 import { joinOeLevels, splitOeInput } from '@/shared/lib/ressource/oeLevels';
@@ -29,29 +30,11 @@ import {
 } from '../api/api';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
 
-const BUNDESLAND_OPTIONS = [
-  { value: 'BW', label: 'Baden-Württemberg' },
-  { value: 'BY', label: 'Bayern' },
-  { value: 'BE', label: 'Berlin' },
-  { value: 'BB', label: 'Brandenburg' },
-  { value: 'HB', label: 'Bremen' },
-  { value: 'HH', label: 'Hamburg' },
-  { value: 'HE', label: 'Hessen' },
-  { value: 'MV', label: 'Mecklenburg-Vorpommern' },
-  { value: 'NI', label: 'Niedersachsen' },
-  { value: 'NW', label: 'Nordrhein-Westfalen' },
-  { value: 'RP', label: 'Rheinland-Pfalz' },
-  { value: 'SL', label: 'Saarland' },
-  { value: 'SN', label: 'Sachsen' },
-  { value: 'ST', label: 'Sachsen-Anhalt' },
-  { value: 'SH', label: 'Schleswig-Holstein' },
-  { value: 'TH', label: 'Thüringen' },
-];
-
 // Felder in Pers die als Dropdown gerendert werden
-const PERS_SELECT_FIELDS: Record<string, { value: string; label: string }[] | readonly string[]> = {
-  Bundesland: BUNDESLAND_OPTIONS,
+const PERS_SELECT_FIELDS: Record<string, readonly { value: string; label: string }[] | readonly string[]> = {
+  Bundesland: BUNDESLAENDER,
   TB: TB_OPTIONS,
+  Entgeltgruppe: ENTGELTGRUPPEN_ALLE,
 };
 
 const PERS_NUMBER_FIELDS = new Set(['kmArbeitsort', 'kmnBhf']);
@@ -552,6 +535,10 @@ export function AdminUserProfileEditor({
                             onChange={e => handlePersChange(key, e.target.value)}
                           >
                             <option value="">(keine Auswahl)</option>
+                            {/* Altwert ausserhalb der Liste (z. B. Freitext vor der Auswahl) bleibt sichtbar und erhalten. */}
+                            {val && !selectOpts.some(opt => (typeof opt === 'string' ? opt : opt.value) === val) ? (
+                              <option value={String(val)}>{String(val)}</option>
+                            ) : null}
                             {typeof selectOpts[0] === 'string'
                               ? (selectOpts as string[]).map(opt => (
                                   <option key={opt} value={opt}>

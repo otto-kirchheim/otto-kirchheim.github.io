@@ -1,3 +1,4 @@
+import { ENTGELTGRUPPEN_ALLE } from '@otto-kirchheim/nebengeld-shared';
 import type { AdminFeature } from '../../adminFeatures';
 import katalog from './katalog';
 
@@ -26,7 +27,15 @@ const adminFeature: AdminFeature = {
   profilVorlage: {
     persFelder: [
       { key: 'Taetigkeit', label: 'Tätigkeit (Entgeltausgleich)' },
-      { key: 'Entgeltgruppe', label: 'Entgeltgruppe (Entgeltausgleich)' },
+      {
+        key: 'Entgeltgruppe',
+        label: 'Entgeltgruppe (Entgeltausgleich)',
+        type: 'select',
+        options: [
+          { value: '', label: 'Bitte wählen…' },
+          ...ENTGELTGRUPPEN_ALLE.map(value => ({ value, label: value })),
+        ],
+      },
     ],
   },
 };

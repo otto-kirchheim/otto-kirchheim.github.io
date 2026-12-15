@@ -2,6 +2,23 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-15 (255)
+
+### feat (Auswahlfelder: Entgeltgruppe, Gewerk, Bundesland aus shared)
+
+- **Entgeltgruppe** ist ein Auswahlfeld (Liste `ENTGELTGRUPPEN` aus shared): Einstellungen (optional, leere
+  Option "Keine Angabe", alle Serien als Gruppen), EA-Eintrag anlegen/bearbeiten (nur die Serie der
+  Grund-Entgeltgruppe, gleiche erste Ziffer) sowie Admin-Profileditor und Profil-Vorlagen. Der EA-Vorschlag
+  ist jetzt die regulaere Stufe davor in der Serie (208 -> 207, 288 -> 207; Zwischenstufen
+  266/277/288/355/588 werden uebersprungen) statt "minus 1". Ein Altwert ausserhalb der Liste
+  (z. B. "EG 5") bleibt als eigene Option erhalten und geht beim Speichern nicht verloren.
+- **Gewerk** (Einstellungen) bekommt Vorschlaege (`datalist`: LST, FB, OL, 50Hz); Freitext bleibt erlaubt.
+- **Bundesland**: eine Liste aus shared statt vier Kopien (Einstellungen, `HOLIDAY_REGION_OPTIONS`,
+  `addressValidation`, Admin-Profileditor). Grundtaetigkeit-Vorschlaege (`Pers.Taetigkeit`) ebenfalls aus
+  shared; die EA-Tagestaetigkeit behaelt ihre eigene Liste.
+- Tests: Entgeltgruppen-Helfer, Serien-Filter im EA-Modal, Altwert-Erhalt (Einstellungen, Admin-Vorlagen),
+  `suggestNextEntgeltgruppe` neu.
+
 ## 2026-12-15 (254)
 
 ### chore (Dep-Updates, Patch-Range)

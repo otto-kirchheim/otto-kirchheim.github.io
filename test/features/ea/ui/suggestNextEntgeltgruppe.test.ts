@@ -10,15 +10,27 @@ function createVorgabenU(entgeltgruppe?: string): IVorgabenU {
 }
 
 describe('suggestNextEntgeltgruppe', () => {
-  it('verringert eine numerische Basis-Entgeltgruppe um 1', () => {
-    expect(suggestNextEntgeltgruppe(createVorgabenU('104'))).toBe('103');
+  it.each([
+    ['104', '103'],
+    ['101', ''],
+    ['207', '206'],
+    ['208', '207'],
+    ['288', '207'],
+    ['277', '206'],
+    ['305', '304'],
+    ['355', '304'],
+    ['508', '507'],
+    ['588', '507'],
+    ['443', '442'],
+    ['442', ''],
+    ['A8', ''],
+    ['EG 5', ''],
+    ['999', ''],
+  ])('Basis %s liefert Vorschlag "%s"', (basis, erwartet) => {
+    expect(suggestNextEntgeltgruppe(createVorgabenU(basis))).toBe(erwartet);
   });
 
   it('liefert leeren String, wenn keine Basis-Entgeltgruppe gepflegt ist', () => {
     expect(suggestNextEntgeltgruppe(createVorgabenU(undefined))).toBe('');
-  });
-
-  it('liefert leeren String bei nicht-numerischer Basis-Entgeltgruppe', () => {
-    expect(suggestNextEntgeltgruppe(createVorgabenU('A8'))).toBe('');
   });
 });

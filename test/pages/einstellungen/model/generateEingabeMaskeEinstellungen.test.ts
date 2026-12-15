@@ -355,7 +355,7 @@ describe('generateEingabeMaskeEinstellungen - vollständige Maske', () => {
     setupFullDomShell();
     document.body.insertAdjacentHTML(
       'afterbegin',
-      '<input id="Taetigkeit" value="alt" /><input id="Entgeltgruppe" value="alt" />',
+      '<input id="Taetigkeit" value="alt" /><select id="Entgeltgruppe"><option value=""></option><option value="alt" selected>alt</option></select>',
     );
     (Storage.get as ReturnType<typeof vi.fn>).mockReturnValue('');
     const vorgabenU = buildFullVorgabenU();
@@ -368,6 +368,6 @@ describe('generateEingabeMaskeEinstellungen - vollständige Maske', () => {
     await generateEingabeMaskeEinstellungen(vorgabenU);
 
     expect(document.querySelector<HTMLInputElement>('#Taetigkeit')?.value).toBe('');
-    expect(document.querySelector<HTMLInputElement>('#Entgeltgruppe')?.value).toBe('');
+    expect(document.querySelector<HTMLSelectElement>('#Entgeltgruppe')?.value).toBe('');
   });
 });

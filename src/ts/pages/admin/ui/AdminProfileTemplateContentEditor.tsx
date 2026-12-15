@@ -120,6 +120,11 @@ export function AdminProfileTemplateContentEditor({
                     value={templateContent.Pers[field.key] ?? ''}
                     onChange={e => onUpdatePersField(field.key, e.target.value)}
                   >
+                    {/* Altwert ausserhalb der Liste (z. B. Freitext vor der Auswahl) bleibt sichtbar und erhalten. */}
+                    {templateContent.Pers[field.key] &&
+                    !field.options.some(option => option.value === templateContent.Pers[field.key]) ? (
+                      <option value={templateContent.Pers[field.key]}>{templateContent.Pers[field.key]}</option>
+                    ) : null}
                     {field.options.map(option => (
                       <option value={option.value} key={`${templateId}-pers-${field.key}-${option.value || 'empty'}`}>
                         {option.label}

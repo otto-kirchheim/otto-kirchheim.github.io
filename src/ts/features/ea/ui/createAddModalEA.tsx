@@ -13,19 +13,20 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import { onEvent } from '@/shared/lib/events/appEvents';
 import getEwtDatenFuerZuordnung from '@/shared/lib/ressource/getEwtDatenFuerZuordnung';
 import { default as applySelectOptions } from '@/shared/ui/form/applySelectOptions';
+import { entgeltgruppeDavor, entgeltgruppeSerie } from '@otto-kirchheim/nebengeld-shared';
+import { entgeltgruppeOptionsListe } from '@/shared/ui/form/entgeltgruppeAuswahl';
 import { addEaTag, calculateEaDauerFromEwt } from '../model';
 import { TAETIGKEIT_VORSCHLAEGE } from '../model/taetigkeitVorschlaege';
 
 /**
- * Schlägt die Entgeltgruppe für höherwertige Arbeit vor: die Entgeltgruppe des Nutzers minus 1.
+ * Schlägt die Entgeltgruppe für höherwertige Arbeit vor: die reguläre Entgeltgruppe vor der des Nutzers in derselben
+ * Serie (`ENTGELTGRUPPEN` in shared, Zwischenstufen wie 288 werden übersprungen, z. B. 208 und 288 → 207).
  *
  * @param vorgabenU - Persönliche Vorgaben mit `Pers.Entgeltgruppe`.
- * @returns Vorschlag als String; leer, wenn die Entgeltgruppe fehlt oder nicht rein numerisch ist.
+ * @returns Vorschlag als String; leer, wenn die Entgeltgruppe fehlt, nicht in der Liste steht oder die erste ihrer Serie ist.
  */
 export function suggestNextEntgeltgruppe(vorgabenU: IVorgabenU): string {
-  const basis = vorgabenU.Pers.Entgeltgruppe;
-  if (!basis || !/^\d+$/.test(basis)) return '';
-  return String(Number(basis) - 1);
+  return entgeltgruppeDavor(vorgabenU.Pers.Entgeltgruppe);
 }
 
 /**
@@ -211,16 +212,18 @@ export default function createAddModalEA(tableEA: CustomTable<IDatenEA>): void {
           Tätigkeit
         </MyInput>
 
-        <MyInput
-          divClass="sp-12"
+        <MySelect
+          className="sp-12"
           required
-          type="text"
           id="Entgeltgruppe"
           name="Entgeltgruppe"
+          title="Entgeltgruppe"
           value={suggestNextEntgeltgruppe(vorgabenU)}
-        >
-          Entgeltgruppe
-        </MyInput>
+          options={[
+            { value: '', text: 'Bitte wählen', disabled: true },
+            ...entgeltgruppeOptionsListe(entgeltgruppeSerie(vorgabenU.Pers.Entgeltgruppe), undefined),
+          ]}
+        />
       </MyModalBody>
     </MyFormModal>,
   );

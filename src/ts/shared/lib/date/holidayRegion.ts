@@ -1,4 +1,5 @@
 import type { Region } from 'dayjs-feiertage';
+import { BUNDESLAENDER } from '@otto-kirchheim/nebengeld-shared';
 import { isValidGermanAddress, normalizeGermanAddress } from '../validation/addressValidation';
 
 /**
@@ -24,25 +25,11 @@ const FEDERAL_STATE_TO_REGION: Record<string, Region> = {
   '16': 'TH', // Thüringen
 };
 
-/** Auswahloptionen für das UI-Dropdown – nur echte Bundesländer, kein BUND, ALL oder AUGSBURG. */
-export const HOLIDAY_REGION_OPTIONS: Array<{ value: Region; label: string }> = [
-  { value: 'BW', label: 'Baden-Württemberg' },
-  { value: 'BY', label: 'Bayern' },
-  { value: 'BE', label: 'Berlin' },
-  { value: 'BB', label: 'Brandenburg' },
-  { value: 'HB', label: 'Bremen' },
-  { value: 'HH', label: 'Hamburg' },
-  { value: 'HE', label: 'Hessen' },
-  { value: 'MV', label: 'Mecklenburg-Vorpommern' },
-  { value: 'NI', label: 'Niedersachsen' },
-  { value: 'NW', label: 'Nordrhein-Westfalen' },
-  { value: 'RP', label: 'Rheinland-Pfalz' },
-  { value: 'SL', label: 'Saarland' },
-  { value: 'SN', label: 'Sachsen' },
-  { value: 'ST', label: 'Sachsen-Anhalt' },
-  { value: 'SH', label: 'Schleswig-Holstein' },
-  { value: 'TH', label: 'Thüringen' },
-];
+/**
+ * Auswahloptionen für das UI-Dropdown – nur echte Bundesländer, kein BUND, ALL oder AUGSBURG. Quelle ist `shared`;
+ * die Zuweisung an den `Region`-Typ stellt sicher, dass jedes Kürzel eine gültige Region von `dayjs-feiertage` ist.
+ */
+export const HOLIDAY_REGION_OPTIONS: readonly { value: Region; label: string }[] = BUNDESLAENDER;
 
 const VALID_REGIONS = new Set<string>(HOLIDAY_REGION_OPTIONS.map(o => o.value));
 
