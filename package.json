@@ -111,7 +111,6 @@
     "@db-ux/db-theme-fonts",
     "@db-ux/db-theme-icons",
     "@db-ux/db-theme-illustrative-icons",
-    "@otto-kirchheim/nebengeld-shared",
     "@parcel/watcher",
     "esbuild",
     "puppeteer"
