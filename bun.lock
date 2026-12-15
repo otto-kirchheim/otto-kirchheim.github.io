@@ -418,7 +418,7 @@
 
     "@napi-rs/canvas-win32-x64-msvc": ["@napi-rs/canvas-win32-x64-msvc@1.2.1", "", { "os": "win32", "cpu": "x64" }, "sha512-oPzPLrFlox/NAcqVVT8mHaXF0FsQ2XXX3nWy/l5yV/NksxBf9V/nnCes+O5fz+xzzwDNVjL5EOk7+siz5HmfCA=="],
 
-    "@otto-kirchheim/nebengeld-shared": ["@otto-kirchheim/nebengeld-shared@github:otto-kirchheim/nebengeld-shared#f80946c", {}, "otto-kirchheim-nebengeld-shared-f80946c", "sha512-ynhOEGRss90+u/SQAfgVs6ez8WBHf4xl1mrI6umxah0kVTw/v3svz7L6J7SC/fvpPj957qECknKZj4pVFDkcSw=="],
+    "@otto-kirchheim/nebengeld-shared": ["@otto-kirchheim/nebengeld-shared@github:otto-kirchheim/nebengeld-shared#d158093", {}, "otto-kirchheim-nebengeld-shared-d158093", "sha512-bXwbHWXNVOP9BxRfnTkVH5lkGFgHhgKBAihmtgppqhvn7ANsOSj07TtKiJ9K2toRJenHfkGYN4m9CTadJHLXrA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.161.0", "", {}, "sha512-9vJdwWhmlmA/bqykS4fdREI7aDvCjoYucXAB8ARsIZWFLx/1NeNXhTPgQab6ZuDp99exJXBlY1mY/oJf7rXYqg=="],
 
