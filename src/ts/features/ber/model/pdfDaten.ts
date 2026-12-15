@@ -7,8 +7,7 @@ import type {
 import type { FeaturePdfContext } from '@/shared/lib/feature';
 import { filterByMonat } from '@/shared/lib/date/getMonatFromItem';
 import { getMonatFromBE, getMonatFromBZ } from './monat';
-import tableToArray from '@/shared/lib/ressource/tableToArray';
-import { tableIdOf } from '@/shared/lib/ressource/resourceConfig';
+import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
 import { alsMinuten, alsZeitstempelMinuten, ZEILEN_OPS } from '@/shared/lib/pdf/aggregatoren';
 import type { IPdfBase } from '@/shared/lib/pdf/pdfDaten';
 import type { IDatenBE, IDatenBZ } from '@/types';
@@ -158,12 +157,13 @@ export function bereitschaftszulageAbgeleiteteWerte(
  * @param context - Exportmonat, persoenliche Vorgaben und Geld-Vorgaben des Monats (`FeaturePdfContext`).
  * @returns `Daten` (BZ, BE) und Top-Level `Bereitschaftszulage`.
  */
-export function baueBereitschaftPdfDaten({ monat, vorgabenU, vorgabenGeld }: FeaturePdfContext): {
+export function baueBereitschaftPdfDaten(context: FeaturePdfContext): {
   Daten: IBereitschaftszeitraumPdfBody['Daten'];
   Bereitschaftszulage: BereitschaftszulageWerte;
 } {
-  const bzRaw = filterByMonat(tableToArray<IDatenBZ<string>>(tableIdOf('BZ')), monat, getMonatFromBZ);
-  const beRaw = filterByMonat(tableToArray<IDatenBE>(tableIdOf('BE')), monat, getMonatFromBE);
+  const { monat, vorgabenU, vorgabenGeld } = context;
+  const bzRaw = filterByMonat(pdfZeilen<IDatenBZ<string>>(context, 'BZ'), monat, getMonatFromBZ);
+  const beRaw = filterByMonat(pdfZeilen<IDatenBE>(context, 'BE'), monat, getMonatFromBE);
   // Beamter = TB !== 'Tarifkraft' (Konvention wie in calculateBerechnungRows.ts); bestimmt den
   // Privat-km-Satz (`PrivatPKWBeamter`/`PrivatPKWTarif`) fuer beAbgeleiteteWerte().
   const beamter = vorgabenU.Pers.TB !== 'Tarifkraft';

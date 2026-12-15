@@ -216,3 +216,48 @@ describe('formatiereWert – ohne/ungültiges Format', () => {
     expect(formatiereWert('x', 'HH:00')).toBe('x');
   });
 });
+
+describe('formatiereWert – Tag des Monats allein (Buchungstag)', () => {
+  it('liest Ziffern-Strings und kleine Ganzzahlen als Tag, nicht als Datum', () => {
+    expect(formatiereWert('05', 'DD')).toBe('05');
+    expect(formatiereWert('5', 'DD')).toBe('05');
+    expect(formatiereWert('13', 'DD')).toBe('13');
+    expect(formatiereWert('31', 'D')).toBe('31');
+    expect(formatiereWert(7, 'D')).toBe('7');
+    expect(formatiereWert('00', 'DD')).toBe('');
+  });
+
+  it('Zahlen außerhalb 1-31 bzw. 1-12 und Booleans werden nicht zum Datum von 1970', () => {
+    expect(formatiereWert(32, 'DD')).toBe('');
+    expect(formatiereWert(90, 'D')).toBe('');
+    expect(formatiereWert(1234.5, 'MMMM')).toBe('');
+    expect(formatiereWert(true, 'DD.MM.YYYY')).toBe('');
+    expect(formatiereWert(false, 'DD')).toBe('');
+    expect(formatiereWert('5', 'DD.MM.YYYY')).toBe('');
+    expect(formatiereWert('2026', 'YYYY')).toBe('2026');
+  });
+
+  it('Schlüsselwörter nutzen für Arrays/Objekte/Booleans die Standardtexte', () => {
+    expect(formatiereWert({ a: 1 }, '@liste')).toBe('');
+    expect(formatiereWert({ a: 1 }, '@grossbuchstaben')).toBe('');
+    expect(formatiereWert(['a', 'b'], '@grossbuchstaben')).toBe('A / B');
+    expect(formatiereWert({ a: 1 }, '@oe')).toBe('');
+  });
+
+  it('echte Datumswerte lesen weiter als Datum', () => {
+    expect(formatiereWert('2026-03-15', 'DD')).toBe('15');
+    expect(formatiereWert('15.03.2026', 'D')).toBe('15');
+  });
+});
+
+describe('formatiereWert – Dauer aus Zahl', () => {
+  it('liest auch Ziffern-Strings als Minuten', () => {
+    expect(formatiereWert('90', 'H:mm')).toBe('1:30');
+    expect(formatiereWert('05', 'H:mm')).toBe('0:05');
+  });
+
+  it('nicht endliche Zahlen bleiben leer statt "NaN:NaN"', () => {
+    expect(formatiereWert(Number.NaN, 'H:mm')).toBe('');
+    expect(formatiereWert(Number.POSITIVE_INFINITY, 'HH:mm')).toBe('');
+  });
+});

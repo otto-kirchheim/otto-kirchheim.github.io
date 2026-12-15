@@ -2,8 +2,7 @@ import type { IEntgeltausgleich } from '@otto-kirchheim/nebengeld-shared';
 import type { FeaturePdfContext } from '@/shared/lib/feature';
 import { filterByMonat } from '@/shared/lib/date/getMonatFromItem';
 import { getMonatFromEA } from './monat';
-import tableToArray from '@/shared/lib/ressource/tableToArray';
-import { tableIdOf } from '@/shared/lib/ressource/resourceConfig';
+import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
 import type { IPdfBase } from '@/shared/lib/pdf/pdfDaten';
 import type { IDatenEA } from '@/types';
 
@@ -21,8 +20,8 @@ export interface IEntgeltausgleichPdfBody extends IPdfBase {
  * @param context - Exportmonat u. a. (`FeaturePdfContext`).
  * @returns `Daten.EA` in der Form der Vorlagen-Pipeline (`datenKatalog.ts`/`wert.ts`).
  */
-export function baueEaPdfDaten({ monat }: FeaturePdfContext): { Daten: IEntgeltausgleichPdfBody['Daten'] } {
-  const eaRaw = filterByMonat(tableToArray<IDatenEA>(tableIdOf('EA')), monat, getMonatFromEA);
+export function baueEaPdfDaten(context: FeaturePdfContext): { Daten: IEntgeltausgleichPdfBody['Daten'] } {
+  const eaRaw = filterByMonat(pdfZeilen<IDatenEA>(context, 'EA'), context.monat, getMonatFromEA);
   return {
     Daten: {
       EA: eaRaw.map(ea => ({

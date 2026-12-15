@@ -2,8 +2,7 @@ import type { FeaturePdfContext } from '@/shared/lib/feature';
 import calculateBuchungstagEwt from '@/features/ewt/model/calculateBuchungstagEwt';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
-import tableToArray from '@/shared/lib/ressource/tableToArray';
-import { tableIdOf } from '@/shared/lib/ressource/resourceConfig';
+import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
 import { alsMinuten, ZEILEN_OPS } from '@/shared/lib/pdf/aggregatoren';
 import { formatiereWert } from '@/shared/lib/pdf/format';
 import type { IDatenEWT } from '@/types';
@@ -146,8 +145,9 @@ function normalizeEwtSchichtForDownload(schicht: string): string {
  * @param context - Exportmonat, persoenliche Vorgaben u. a. (`FeaturePdfContext`).
  * @returns `Daten.EWT` in der Form der Vorlagen-Pipeline.
  */
-export function baueEwtPdfDaten({ monat, vorgabenU }: FeaturePdfContext): { Daten: IEwtPdfBody['Daten'] } {
-  const ewtRaw = tableToArray<IDatenEWT<string>>(tableIdOf('EWT')).filter(e => isEwtInMonat(e, monat, 'buchungstag'));
+export function baueEwtPdfDaten(context: FeaturePdfContext): { Daten: IEwtPdfBody['Daten'] } {
+  const { monat, vorgabenU } = context;
+  const ewtRaw = pdfZeilen<IDatenEWT<string>>(context, 'EWT').filter(e => isEwtInMonat(e, monat, 'buchungstag'));
   // Beamter = TB !== 'Tarifkraft' (Konvention wie in calculateBerechnungRows.ts); Grundlage für
   // `BeamterUeber8Wohnung`, den einzigen feldübergreifenden Fall in `ewtAbgeleiteteWerte()`.
   const beamter = vorgabenU.Pers.TB !== 'Tarifkraft';

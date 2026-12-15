@@ -9,7 +9,12 @@ type Formatierer = (value: unknown) => string;
 const NUR_UHRZEIT = /^(\d{1,2}):(\d{2})/;
 const ZEIT_TOKEN = /^[Hms]{1,2}$/;
 const MONAT_TOKEN = /^M{1,4}$/;
+const TAG_TOKEN = /^D{1,2}$/;
+const TAG_ZIFFERN = /^\d{1,2}$/;
 const GANZZAHL = /^-?\d+(\.\d+)?$/;
+const NUR_ZIFFERN = /^\d+$/;
+/** Ab hier ist eine Zahl ein ms-Zeitstempel (`letztesDatum`), darunter ein Zählwert (Tag, Monat). */
+const ZEITSTEMPEL_AB = 1e11;
 
 /**
  * Feste Werttransformationen (`@…`) -- kein Muster, sondern eigene Logik je Schlüsselwort.
@@ -24,14 +29,14 @@ const SCHLUESSEL_FORMAT: Record<FormatSchluessel, Formatierer> = {
   '@liste': value =>
     Array.isArray(value)
       ? value.filter(t => t !== null && t !== undefined && t !== '').join(' / ')
-      : String(value ?? ''),
+      : standardText(value),
   /**
    * Text in Großbuchstaben.
    *
    * @param value - Beliebiger Wert.
    * @returns Text in Großbuchstaben.
    */
-  '@grossbuchstaben': value => String(value ?? '').toUpperCase(),
+  '@grossbuchstaben': value => standardText(value).toUpperCase(),
   /**
    * Boolean (echt oder als `"true"`/`"false"`-String) als deutsches Wort statt `true`/`false`.
    *
@@ -49,7 +54,7 @@ const SCHLUESSEL_FORMAT: Record<FormatSchluessel, Formatierer> = {
    * @returns Kanonische Schreibweise, leer ohne Ebenen.
    */
   '@oe': value => {
-    if (!Array.isArray(value)) return String(value ?? '');
+    if (!Array.isArray(value)) return standardText(value);
     const segmente = value.map(teil => String(teil ?? '').trim()).filter(Boolean);
     if (segmente.length === 0) return '';
     if (segmente.length === 1) return segmente[0]!;
@@ -171,12 +176,28 @@ function datumFormatierer(muster: string): Formatierer {
   const tokens = datumTokens(muster);
   const nurZeit = tokens.every(t => ZEIT_TOKEN.test(t));
   const nurMonat = tokens.every(t => MONAT_TOKEN.test(t));
+  const nurTag = tokens.every(t => TAG_TOKEN.test(t));
   return value => {
     if (value === null || value === undefined || value === '') return '';
+    // Ein Boolean ist kein Datum (`new Date(true)` wäre der 01.01.1970).
+    if (typeof value === 'boolean') return '';
     if (nurZeit) {
       const uhrzeit = typeof value === 'string' ? NUR_UHRZEIT.exec(value.trim()) : null;
       if (uhrzeit) return formatiereDauer(Number(uhrzeit[1]) * 60 + Number(uhrzeit[2]), muster);
-      if (typeof value === 'number') return formatiereDauer(value, muster);
+      // Zahl (auch als Ziffern-String) = Dauer in Minuten; nicht endliche Zahlen (NaN) bleiben leer.
+      const minuten = alsEchteZahl(value);
+      if (minuten !== null) return formatiereDauer(minuten, muster);
+      if (typeof value === 'number') return '';
+    }
+    if (nurTag) {
+      // Der Tag des Monats allein (`"05"`, `13`, z. B. `Buchungstag`): als Datum gelesen würde `"13"` leer und `"05"` der 1. Mai.
+      const ziffern = typeof value === 'string' && TAG_ZIFFERN.test(value.trim());
+      const tag = ziffern ? Number(value) : value;
+      if (typeof tag === 'number' && (ziffern || (Number.isInteger(tag) && tag >= 1 && tag <= 31)))
+        // Januar hat 31 Tage: jeder Tag 1-31 bleibt im Monat.
+        return tag >= 1 && tag <= 31 ? dayjs('2026-01-01').date(tag).format(muster) : '';
+      // Zahl außerhalb 1-31 (kein Zeitstempel) ist kein Tag; als Datum gelesen käme ein Datum von 1970.
+      if (typeof value === 'number' && Math.abs(value) < ZEITSTEMPEL_AB) return '';
     }
     if (nurMonat) {
       const monat = alsEchteZahl(value);
@@ -188,7 +209,11 @@ function datumFormatierer(muster: string): Formatierer {
               .format(muster)
           : '';
       }
+      // Sonstige Zahl (1234, 5,5) ist keine Monatsnummer; als Datum gelesen käme ein Datum von 1970.
+      if (typeof value === 'number' && Math.abs(value) < ZEITSTEMPEL_AB) return '';
     }
+    // Reine Ziffern-Strings außer einer Jahreszahl liest `new Date` als Jahr/Monat-Raten (`"5"` = 01.05.2001).
+    if (typeof value === 'string' && NUR_ZIFFERN.test(value.trim()) && value.trim().length !== 4) return '';
     const d = alsDatum(value);
     return d ? dayjs(d).format(muster) : '';
   };

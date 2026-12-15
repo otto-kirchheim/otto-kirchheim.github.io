@@ -2,6 +2,39 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-15 (257)
+
+### feat (Formular-Editor: Name unter der Unterschrift)
+
+- Die Sektion "Signatur & Unterschriftsdatum" bekommt ein optionales, frei platzierbares Namensfeld
+  ("+ Name hinzufuegen"). Vorgabe: `{VorgabenU.Pers.Vorname} {VorgabenU.Pers.Nachname}`, der Text ist
+  aenderbar. Wie das Datum druckt es nur bei einer nicht-digitalen Unterschrift (`nurBeiSignatur`).
+- Erkannt wird es am Schluessel `unterschriftsname` (auch `unterschriftsname2` ...); das Datum bleibt das uebrige
+  `nurBeiSignatur`-Feld (`findeSignaturFelder`). Kein neues Typ-Feld, also keine Aenderung an shared oder den
+  Zod-Spiegeln. Benennt man das Feld in der Feldliste um, ist es keinem Abschnitt mehr zugeordnet.
+- Tests: `findeSignaturFelder`, Anlegen/Loeschen im `FeldPanel`.
+
+## 2026-12-15 (256)
+
+### feat (Formular-Editor: Vorschau mit Benutzerdaten, Format-Abgleich)
+
+- **Vorschau mit echten Daten:** Super-Admins waehlen im Editor neben den Beispieldaten einen Benutzer samt Monat
+  und Jahr. Die Daten kommen ueber die Admin-API (`admin/<ressource>?userId=`), werden wie im normalen Laden
+  gemappt und in dieselbe Reihenfolge (nach Tag, bei Gleichstand nach Id) gebracht, dann baut das `baueDaten`
+  des Features sie wie beim Download (`FeaturePdfContext.tabellen`, neue Hilfen `pdfZeilen`, `basisDaten`).
+  Nur lesend, nichts wird gespeichert. Bei Fehlern fallen Editor und Vorschau auf die Beispieldaten zurueck
+  (kurze Meldung, Details in der Konsole). Die Blob-URLs des Vorschau-PDFs werden wieder freigegeben.
+- **Format-Abgleich live:** Unter Feldern, Spalten und Sonderzeilen mit Format zeigt der Editor je Platzhalter
+  "Eingabe (Art) -> Ausgabe" und warnt, wenn das Format nicht zur Eingabe passt (z. B. Zahlenmuster auf Text,
+  Zeitmuster auf Datum ohne Uhrzeit, Tag ausserhalb 1-31). Nur Hinweis, gespeichert wird immer.
+- **Renderer:** Ein Tag (`DD`, `D`) oder Monat allein liest Ziffern-Strings und kleine Ganzzahlen als Tag bzw.
+  Monatsnummer; Zahlen ausserhalb des Bereichs, Booleans und kurze Ziffern-Strings ergeben nicht mehr
+  stillschweigend ein Datum von 1970, sondern bleiben leer. Dauer-Muster (`H:mm`) lesen auch Ziffern-Strings als
+  Minuten, `NaN` bleibt leer. `@liste`, `@oe` und `@grossbuchstaben` geben fuer Objekte nichts mehr als
+  "[object Object]" aus.
+- Tests: Abgleich, Eingaben je Feld/Spalte/Sonderzeile, Basisdaten, Laden fremder Daten inkl. Reihenfolge,
+  `VorschauQuelle` (Berechtigung, Rueckfall, Ausblenden, Formularwechsel).
+
 ## 2026-12-15 (255)
 
 ### feat (Auswahlfelder: Entgeltgruppe, Gewerk, Bundesland aus shared)

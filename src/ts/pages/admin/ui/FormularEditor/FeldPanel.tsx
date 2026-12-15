@@ -4,7 +4,7 @@ import type { Feld } from '@otto-kirchheim/nebengeld-shared';
 import { FeldListe } from './FeldZeile';
 import { gruppiere, katalogZeilenFelder, zeilenQuellen } from './datenKatalog';
 import { Abschnitt, DarstellungsFelder, ScharfButton, ZahlFeld, Zellkoordinaten } from './feldPanelGemeinsam';
-import { istGleich, naechsterFreierSchluessel } from './feldPanelHelfer';
+import { findeSignaturFelder, istGleich, naechsterFreierSchluessel, UNTERSCHRIFTSNAME_BASIS } from './feldPanelHelfer';
 import type { Props } from './feldPanelTypen';
 import { TabellenBlock } from './TabellenBlock';
 import { DBButton, DBStack } from '@db-ux/react-core-components';
@@ -29,6 +29,19 @@ const UNTERSCHRIFTSDATUM_FELD: Feld = {
 };
 
 /**
+ * Vorlage für den Namen unter der Unterschrift -- wie das Datum nur über die Signatur-Sektion anlegbar und mit
+ * `nurBeiSignatur: true` an die nicht-digitale Unterschrift gebunden. Der Text ist frei änderbar.
+ */
+const UNTERSCHRIFTSNAME_FELD: Feld = {
+  x: 50,
+  y: 50,
+  size: 10,
+  align: 'zentriert',
+  text: '{VorgabenU.Pers.Vorname} {VorgabenU.Pers.Nachname}',
+  nurBeiSignatur: true,
+};
+
+/**
  * Seitenleiste des Formular-Editors: Feldliste, Datentabellen sowie Signatur-Fläche und Unterschriftsdatum der aktuellen Seite.
  *
  * @param props - Formular, aktuelle Seite samt Tabellen, Scharfschalt-Zustand (`armed`), Vorschau und Änderungs-Callbacks.
@@ -46,11 +59,13 @@ export function FeldPanel({
 }: Props) {
   const [neuerName, setNeuerName] = useState('');
   const signaturAktiv = istGleich(armed, { bereich: 'signaturBild' });
-  // Höchstens ein Unterschriftsdatum-Feld, gefunden über `nurBeiSignatur` statt über einen festen Key,
-  // damit ein umbenanntes Feld erkannt bleibt.
-  const datumEintrag = Object.entries(seite.felder).find(([, f]) => f.nurBeiSignatur);
-  const [datumKey, datumFeld] = datumEintrag ?? [undefined, undefined];
+  // Höchstens ein Unterschriftsdatum- und ein Namensfeld, gefunden über `nurBeiSignatur` (Datum) bzw. den Schlüssel
+  // (Name), siehe `findeSignaturFelder`.
+  const signaturFelder = findeSignaturFelder(seite.felder);
+  const [datumKey, datumFeld] = signaturFelder.datum ?? [undefined, undefined];
   const datumArmed = datumKey !== undefined && istGleich(armed, { bereich: 'feld', key: datumKey });
+  const [nameKey, nameFeld] = signaturFelder.name ?? [undefined, undefined];
+  const nameArmed = nameKey !== undefined && istGleich(armed, { bereich: 'feld', key: nameKey });
 
   /**
    * Legt das Unterschriftsdatum-Feld aus `UNTERSCHRIFTSDATUM_FELD` unter einem freien Schlüssel an und schaltet es scharf.
@@ -80,6 +95,36 @@ export function FeldPanel({
     delete rest[datumKey];
     onSeiteChange({ ...seite, felder: rest });
     if (datumArmed) onArm(null);
+  }
+
+  /**
+   * Legt das Namensfeld aus `UNTERSCHRIFTSNAME_FELD` unter einem freien Schlüssel an und schaltet es scharf.
+   */
+  function nameHinzufuegen() {
+    const key = naechsterFreierSchluessel(seite.felder, UNTERSCHRIFTSNAME_BASIS);
+    onSeiteChange({ ...seite, felder: { ...seite.felder, [key]: { ...UNTERSCHRIFTSNAME_FELD } } });
+    onArm({ bereich: 'feld', key });
+  }
+
+  /**
+   * Übernimmt `patch` ins Namensfeld; ohne vorhandenes Feld passiert nichts.
+   *
+   * @param patch - Felder, die im Namensfeld überschrieben werden.
+   */
+  function nameAendern(patch: Partial<Feld>) {
+    if (!nameKey || !nameFeld) return;
+    onSeiteChange({ ...seite, felder: { ...seite.felder, [nameKey]: { ...nameFeld, ...patch } } });
+  }
+
+  /**
+   * Entfernt das Namensfeld aus der Seite und hebt die Scharfschaltung auf, falls es scharf war.
+   */
+  function nameLoeschen() {
+    if (!nameKey) return;
+    const rest = { ...seite.felder };
+    delete rest[nameKey];
+    onSeiteChange({ ...seite, felder: rest });
+    if (nameArmed) onArm(null);
   }
 
   /**
@@ -281,6 +326,44 @@ export function FeldPanel({
         ) : (
           <DBButton type="button" variant="outlined" size="small" onClick={datumHinzufuegen}>
             + Datum hinzufügen
+          </DBButton>
+        )}
+
+        <div className="zelle-klein fett luft-oben-sm luft-unten-2xs">Name unter der Unterschrift</div>
+        <div className="zelle-klein farbe-gedaempft luft-unten-2xs">
+          Optional, frei platzierbar. Druckt wie das Datum nur bei einer nicht-digitalen Unterschrift.
+        </div>
+        {nameKey && nameFeld ? (
+          <>
+            <DBStack direction="row" gap="x-small" alignment="center">
+              <ScharfButton
+                aktiv={nameArmed}
+                onClick={() => onArm(nameArmed ? null : { bereich: 'feld', key: nameKey })}
+                titel="Position auf dem PDF aufziehen"
+              />
+              <span className="zelle-klein waechst">Feld gesetzt</span>
+              <DBButton type="button" variant="outlined" data-color="critical" size="small" onClick={nameLoeschen}>
+                Löschen
+              </DBButton>
+            </DBStack>
+            <DbFeld
+              beschriftung="Text (Platzhalter in {geschweiften Klammern})"
+              beschriftungZeigen
+              dicht
+              className="luft-oben-2xs"
+              value={nameFeld.text ?? ''}
+              onChange={e => nameAendern({ text: (e.target as HTMLInputElement).value })}
+            />
+            <div className="luft-oben-2xs">
+              <Zellkoordinaten wert={nameFeld} onChange={nameAendern} />
+            </div>
+            <div className="luft-oben-2xs">
+              <DarstellungsFelder wert={nameFeld} onChange={nameAendern} />
+            </div>
+          </>
+        ) : (
+          <DBButton type="button" variant="outlined" size="small" onClick={nameHinzufuegen}>
+            + Name hinzufügen
           </DBButton>
         )}
       </Abschnitt>

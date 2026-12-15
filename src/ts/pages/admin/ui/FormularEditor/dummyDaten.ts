@@ -321,6 +321,7 @@ function verbinde(a: TabellenZeilen, b: TabellenZeilen): TabellenZeilen {
  * @param seitenIndex - Index der im Editor gezeigten Seite.
  * @param formular - Formularcode.
  * @param art - Werteart (Default `beispiel`).
+ * @param echteDaten - Daten eines Benutzers; ersetzen die erzeugten Werte vollständig (`art` entfällt dann).
  * @returns Nutzdaten und Renderer-Kontext.
  */
 export function erzeugeVorschau(
@@ -329,8 +330,9 @@ export function erzeugeVorschau(
   seitenIndex: number,
   formular: FormularCode,
   art: Werteart = 'beispiel',
+  echteDaten?: Daten,
 ): { daten: Daten; kontext: Kontext } {
-  const daten = erzeugeDummyDaten(tabellen, seiten, formular, art);
+  const daten = echteDaten ?? erzeugeDummyDaten(tabellen, seiten, formular, art);
   const alle: TabellenZeilen = Object.fromEntries(
     Object.entries(tabellen).map(([name, def]) => [name, tabellenZeilen(daten, def)]),
   );

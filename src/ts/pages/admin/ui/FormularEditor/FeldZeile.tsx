@@ -11,6 +11,7 @@ import { openPlatzhalterHilfe } from './platzhalterHilfe';
 import { DarstellungsFelder, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
 import { istGleich, naechsterFreierSchluessel } from './feldPanelHelfer';
 import type { Armed, Vorschau } from './feldPanelTypen';
+import { feldFormatEingaben } from '@/shared/lib/pdf/formatEingaben';
 import { WertVorschau } from './WertVorschau';
 import { DBButton, DBStack, DBTooltip } from '@db-ux/react-core-components';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
@@ -324,7 +325,10 @@ function FeldZeile({
         onChange={e => onChange({ ...feld, label: (e.target as HTMLInputElement).value || undefined })}
       />
       <DarstellungsFelder wert={feld} onChange={onChange} />
-      <WertVorschau text={wert(feld, keyName, vorschau.daten, vorschau.kontext)} />
+      <WertVorschau
+        text={wert(feld, keyName, vorschau.daten, vorschau.kontext)}
+        eingaben={feldFormatEingaben(feld, keyName, vorschau.daten, vorschau.kontext)}
+      />
     </KlappZeile>
   );
 }

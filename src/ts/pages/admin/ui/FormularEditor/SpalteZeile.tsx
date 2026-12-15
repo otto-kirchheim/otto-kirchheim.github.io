@@ -7,6 +7,7 @@ import { DatenpfadWahl } from './datenpfadUndFormeln';
 import { DarstellungsFelder, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
 import { istGleich } from './feldPanelHelfer';
 import type { Armed, Vorschau } from './feldPanelTypen';
+import { spalteFormatEingaben } from '@/shared/lib/pdf/formatEingaben';
 import { WertVorschau } from './WertVorschau';
 import { DBButton, DBStack, DBTooltip } from '@db-ux/react-core-components';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
@@ -259,7 +260,10 @@ export function SpalteZeile({
         onChange={e => onChange({ ...spalte, label: (e.target as HTMLInputElement).value || undefined })}
       />
       <DarstellungsFelder wert={spalte} onChange={onChange} />
-      <WertVorschau text={spaltenWert(spalte, beispielZeile, vorschau.kontext.listen[tabellenName])} />
+      <WertVorschau
+        text={spaltenWert(spalte, beispielZeile, vorschau.kontext.listen[tabellenName])}
+        eingaben={spalteFormatEingaben(spalte, beispielZeile)}
+      />
     </KlappZeile>
   );
 }

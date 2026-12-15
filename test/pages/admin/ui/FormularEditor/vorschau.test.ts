@@ -182,3 +182,25 @@ describe('erzeugeVorschau', () => {
     });
   });
 });
+
+describe('erzeugeVorschau mit Benutzerdaten', () => {
+  it('nimmt die übergebenen Daten statt der Beispieldaten und rechnet Summen daraus', () => {
+    const echte = {
+      Daten: {
+        N: [
+          { Tag: '2026-03-01', betrag: 10 },
+          { Tag: '2026-03-02', betrag: 2.5 },
+        ],
+      },
+    };
+    const { daten, kontext } = erzeugeVorschau(tabellen, [ersteSeite(10)], 0, 'ez', 'beispiel', echte);
+    expect(daten).toBe(echte);
+    expect(kontext.$alle.haupt?.map(z => z.betrag)).toEqual([10, 2.5]);
+    expect(wert(ersteSeite(10).felder.gesamt!, 'gesamt', daten, kontext)).toBe('12,50 €');
+  });
+
+  it('leere Benutzerdaten ergeben leere Tabellen statt Beispielzeilen', () => {
+    const { kontext } = erzeugeVorschau(tabellen, [ersteSeite(10)], 0, 'ez', 'beispiel', { Daten: { N: [] } });
+    expect(kontext.$alle.haupt).toEqual([]);
+  });
+});

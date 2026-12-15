@@ -10,6 +10,7 @@ import type {
 } from '@otto-kirchheim/nebengeld-shared';
 import { sonderZeileZelleWert, zeilenFuerUeber } from '@/shared/lib/pdf/wert';
 import { FormatEingabe } from './FormatEingabe';
+import { sonderZeileFormatEingaben } from '@/shared/lib/pdf/formatEingaben';
 import { WertVorschau } from './WertVorschau';
 import type { Vorschau } from './FeldPanel';
 import { DBButton, DBCheckbox, DBTooltip, DBStack } from '@db-ux/react-core-components';
@@ -303,7 +304,17 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
                   )}
                   {zelle && (
                     <div>
-                      <WertVorschau text={vorschauText ?? ''} />
+                      <WertVorschau
+                        text={vorschauText ?? ''}
+                        eingaben={sonderZeileFormatEingaben(
+                          zelle,
+                          spalte,
+                          tabelleName,
+                          rows,
+                          vorschau.daten,
+                          vorschau.kontext,
+                        )}
+                      />
                     </div>
                   )}
                 </div>
