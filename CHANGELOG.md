@@ -2,6 +2,18 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-15 (254)
+
+### chore (Dep-Updates, Patch-Range)
+
+- Alle Updates innerhalb Semver-Range (u. a. `@db-ux/agent-cli`, `@db-ux/core-stylelint`,
+  `@simplewebauthn/browser`, `signature_pad`, `eslint`, `eslint-config-prettier`, `lint-staged`,
+  `sass`, `stylelint`, `typescript-eslint`, `vite`). `typescript` bleibt bewusst auf 6.0.3 (7.x
+  noch nicht von typescript-eslint unterstuetzt).
+- `bun audit`: 4 moderate Findings bleiben (`glob`/`minimatch` ueber
+  `vite-plugin-pwa > workbox-build`, nur Build-Time/Service-Worker-Generierung, kein
+  Runtime-Risiko; Fix braucht Major-Bump der Kette).
+
 ## 2026-12-02 (253)
 
 ### chore (Dep-Updates: @db-ux/* 6.4.1 -> 6.5.0, stylelint-use-logical 2.1.3 -> 3.0.0, diverse Patch/Minor)
