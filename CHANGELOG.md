@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (262)
+
+### feat (Jahreswechsel)
+
+- "Auswählen" mit anderem Jahr springt den Monat mit: vorwaerts auf Januar, rueckwaerts auf Dezember. Login und
+  Sitzungswiederherstellung behalten ihren Monat.
+
 ## 2026-12-20 (261)
 
 ### fix (Bereitschaft ueber den Jahreswechsel)
