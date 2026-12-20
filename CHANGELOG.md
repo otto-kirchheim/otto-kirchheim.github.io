@@ -15,6 +15,8 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 - Arbeitszeit: "Neue Zeitvariante" ging ohne "Uebernehmen" verloren. Sind Tage gewaehlt und die Zeiten geaendert, gilt
   sie jetzt beim Klick ausserhalb (auch "Speichern"), mit Enter und mit "Fertig"; "Verwerfen" schliesst ohne Uebernahme.
   Gleiche Felder wie in der Zeitzeile (`ZeitFelder`, `NeueZeitvariante`).
+- Admin → Profil-Vorlagen: "Speichern" nahm eine noch offene Zeitvariante nicht mit. Das Arbeitszeit-Panel meldet
+  Aenderungen jetzt sofort an `onChange`, nicht erst im Effect.
 
 ### feat (Jahr, VorgabenGeld)
 
