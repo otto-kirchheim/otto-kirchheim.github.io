@@ -524,4 +524,77 @@ describe('submitBereitschaftsZeiten', () => {
     const overrides = calculateBereitschaftsZeitenMock.mock.calls[0]?.[7] as { nacht?: unknown } | undefined;
     expect(overrides?.nacht).toBeUndefined();
   });
+
+  // ─── Jahreswechsel: Doppelanlage und Abbrueche ───────────────────────────────
+
+  function setupDezember(): { modal: HTMLDivElement; tableBZ: ReturnType<typeof createTableBZMock> } {
+    Storage.set('Monat', 12);
+    Storage.set('Jahr', 2026);
+    Storage.set('dataBZ', []);
+    return {
+      modal: createFullModal({ bA: '2026-12-31', bAT: '15:45', bE: '2027-01-07', bET: '07:00' }),
+      tableBZ: createTableBZMock(),
+    };
+  }
+
+  it('behandelt ein Ende genau am 01.01. 00:00 als einen Monat', async () => {
+    Storage.set('Monat', 12);
+    Storage.set('Jahr', 2026);
+    Storage.set('dataBZ', []);
+    const modal = createFullModal({ bA: '2026-12-31', bAT: '15:45', bE: '2027-01-01', bET: '00:00' });
+    calculateBereitschaftsZeitenMock.mockReturnValue([createBZ('2026-12-31T15:45', '2027-01-01T00:00', 'dez')]);
+
+    await submitBereitschaftsZeiten(modal as never, createTableBZMock() as never);
+
+    expect(calculateBereitschaftsZeitenMock).toHaveBeenCalledTimes(1);
+    expect(apiLoadYearMock).not.toHaveBeenCalled();
+    expect(apiBulkMock).not.toHaveBeenCalled();
+    expect(publishDataChangedMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sendet beim Jahreswechsel nur neue Zeilen als create und geaenderte als update', async () => {
+    const { modal, tableBZ } = setupDezember();
+    const unveraendert = createBZ('2027-01-09T08:00', '2027-01-10T08:00', 'alt');
+    const verlaengert = createBZ('2027-01-01T08:00', '2027-01-02T08:00', 'geaendert');
+    const neu = { Beginn: '2027-01-02T08:00', Ende: '2027-01-03T08:00', Pause: 0 };
+    apiLoadYearMock.mockResolvedValue({ data: [unveraendert, verlaengert] });
+    apiBulkMock.mockResolvedValue({ errors: [] });
+    calculateBereitschaftsZeitenMock
+      .mockImplementationOnce(() => {
+        // wie `vorhandenCheck`: vorhandene Zeile wird direkt angepasst
+        verlaengert.Ende = '2027-01-02T12:00';
+        return [verlaengert, neu, unveraendert];
+      })
+      .mockReturnValueOnce([createBZ('2026-12-31T15:45', '2027-01-01T00:00', 'dez')]);
+
+    await submitBereitschaftsZeiten(modal as never, tableBZ as never);
+
+    const items = apiBulkMock.mock.calls[0][0] as { create: IDatenBZ[]; update: IDatenBZ[] };
+    expect(items.create.map(row => row.Beginn)).toEqual(['2027-01-02T08:00']);
+    expect(items.update.map(row => row._id)).toEqual(['geaendert']);
+  });
+
+  it('legt den Dezember an, wenn der Januar schon vollstaendig vorhanden ist', async () => {
+    const { modal, tableBZ } = setupDezember();
+    apiLoadYearMock.mockResolvedValue({ data: [createBZ('2027-01-01T00:00', '2027-01-07T07:00', 'jan')] });
+    calculateBereitschaftsZeitenMock
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce([createBZ('2026-12-31T15:45', '2027-01-01T00:00', 'dez')]);
+
+    await submitBereitschaftsZeiten(modal as never, tableBZ as never);
+
+    expect(apiBulkMock).not.toHaveBeenCalled();
+    expect(publishDataChangedMock).toHaveBeenCalledTimes(1);
+    expect(clearLoadingMock).toHaveBeenCalled();
+  });
+
+  it('beendet den Ladezustand und meldet den Fehler, wenn der Jahreswechsel scheitert', async () => {
+    const { modal, tableBZ } = setupDezember();
+    apiLoadYearMock.mockRejectedValue(new Error('offline'));
+
+    await submitBereitschaftsZeiten(modal as never, tableBZ as never);
+
+    expect(clearLoadingMock).toHaveBeenCalled();
+    expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
+  });
 });

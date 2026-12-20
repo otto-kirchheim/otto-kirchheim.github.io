@@ -2,6 +2,17 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (249)
+
+### fix (Bereitschaft ueber den Jahreswechsel)
+
+- Januar-Zeilen wurden doppelt angelegt: "Hinzufügen" blieb waehrend des Speicherns klickbar, zwei gleichzeitige
+  Anfragen legten dieselben Zeitraeume an. Ein zweiter Submit wird jetzt ignoriert, der Knopf ist solange gesperrt.
+- Ende genau am 01.01. 00:00 brach mit "Fehler bei Nacht und Bereitschaft" ab (verglich mit dem gewaehlten Jahr).
+- Jahreswechsel: vorhandene Januar-Zeilen werden nicht mehr erneut als neu gesendet; neue als `create`, angepasste
+  als `update`. Ist der Januar schon abgedeckt, wird der Dezember trotzdem angelegt.
+- Scheitert der Jahreswechsel, endet der Ladezustand und es erscheint eine Meldung.
+
 ## 2026-12-20 (248)
 
 ### fix (Jahreswechsel, Arbeitszeit)
