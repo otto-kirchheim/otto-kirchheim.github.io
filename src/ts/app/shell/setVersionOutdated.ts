@@ -1,8 +1,25 @@
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import { setDisableButton } from '@/shared/ui/button-loading/buttonDisable';
 
-/** Hoechstens so lange auf den neuen Service Worker warten, dann trotzdem neu laden. */
-const SW_WARTEZEIT_MS = 20000;
+/** Hoechstens so lange auf den neuen Service Worker warten, dann trotzdem neu laden. Auf dem Handy dauert es 20-30 s. */
+const SW_WARTEZEIT_MS = 60000;
+
+/**
+ * Wartet, bis der neue Worker aktiv oder verworfen ist (Installation gescheitert), hoechstens `SW_WARTEZEIT_MS`.
+ *
+ * @param worker - Worker, der installiert wird oder wartet.
+ */
+function warteAufWorker(worker: ServiceWorker): Promise<void> {
+  return new Promise<void>(fertig => {
+    const zeit = setTimeout(fertig, SW_WARTEZEIT_MS);
+    worker.addEventListener('statechange', () => {
+      if (worker.state === 'activated' || worker.state === 'redundant') {
+        clearTimeout(zeit);
+        fertig();
+      }
+    });
+  });
+}
 
 /**
  * Holt die neue App-Version und laedt neu. `updateSW(true)` allein reicht nicht: mit `registerType: 'autoUpdate'` gibt es
@@ -22,19 +39,26 @@ export async function aktualisiereApp(updateSW: (reloadPage?: boolean) => Promis
   if (registrierung) {
     await registrierung.update().catch(() => undefined);
     const neu = registrierung.installing ?? registrierung.waiting;
-    if (neu) {
-      await new Promise<void>(fertig => {
-        const zeit = setTimeout(fertig, SW_WARTEZEIT_MS);
-        neu.addEventListener('statechange', () => {
-          if (neu.state === 'activated') {
-            clearTimeout(zeit);
-            fertig();
-          }
-        });
-      });
-    }
+    if (neu) await warteAufWorker(neu);
   }
   location.reload();
+}
+
+/**
+ * Ersetzt den Hinweis durch eine Ladeanzeige: das Update dauert, ohne sie wirkt der Knopf wirkungslos.
+ *
+ * @param updateSW - Service-Worker-Update aus `registerSW`.
+ */
+function starteAktualisierung(updateSW: (reloadPage?: boolean) => Promise<void>): void {
+  createSnackBar({
+    message: 'Die neue Version wird geladen. Das kann bis zu einer Minute dauern, danach startet die App neu.',
+    dismissible: false,
+    status: 'info',
+    timeout: false,
+    position: 'tc',
+    fixed: true,
+  });
+  void aktualisiereApp(updateSW);
 }
 
 /**
@@ -51,6 +75,6 @@ export default function setVersionOutdated(updateSW: (reloadPage?: boolean) => P
     timeout: false,
     position: 'tc',
     fixed: true,
-    actions: [{ text: 'Jetzt aktualisieren', function: () => void aktualisiereApp(updateSW), dismiss: false }],
+    actions: [{ text: 'Jetzt aktualisieren', function: () => starteAktualisierung(updateSW), dismiss: true }],
   });
 }
