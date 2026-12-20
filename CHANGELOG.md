@@ -2,6 +2,14 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (264)
+
+### fix ("Jetzt aktualisieren" wirkte 20-30 s lang wirkungslos)
+
+- Nach dem Klick erscheint sofort eine Ladeanzeige statt des Hinweises.
+- Gewartet wird bis zu 60 s auf den neuen Service Worker (vorher 20 s, danach lud auf langsamen Geraeten die alte
+  Version neu). Scheitert die Installation, laedt die App sofort neu statt die Wartezeit abzusitzen.
+
 ## 2026-12-20 (263)
 
 ### fix (PDF-Vorlagen mit alten Formatnamen)
