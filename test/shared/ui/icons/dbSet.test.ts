@@ -19,14 +19,22 @@ function sammleDateien(pfad: string, endungen: string[], treffer: string[] = [])
   return treffer;
 }
 
+const ASSET_PFAD = 'node_modules/@db-ux/db-theme-icons/build/assets';
+
 const ICON_SATZ = new Set(
-  sammleDateien('node_modules/@db-ux/db-theme-icons/build/assets', ['_24.svg']).map(p => {
+  sammleDateien(ASSET_PFAD, ['_24.svg']).map(p => {
     const name = p.split('/').pop() as string;
     return name.slice(0, -'_24.svg'.length);
   }),
 );
 
-describe('DB-Icon-Namen', () => {
+// Ohne ASSET_PASSWORD/ASSET_INIT_VECTOR bleiben die Icons des Pakets verschluesselt (`*_24.svg.enc`): in CI ohne die
+// Secrets (z. B. Dependabot-PRs) gibt es dann nichts zu pruefen. Mit DB_ASSETS=1 oder wenn auch die verschluesselten
+// Dateien fehlen, laeuft der Test -- dann ist etwas kaputt.
+const NUR_VERSCHLUESSELT =
+  process.env.DB_ASSETS !== '1' && ICON_SATZ.size === 0 && sammleDateien(ASSET_PFAD, ['_24.svg.enc']).length > 0;
+
+describe.skipIf(NUR_VERSCHLUESSELT)('DB-Icon-Namen', () => {
   it('kennt den Icon-Satz aus dem installierten Paket', () => {
     expect(ICON_SATZ.size).toBeGreaterThan(300);
     expect(ICON_SATZ.has('bin')).toBe(true);

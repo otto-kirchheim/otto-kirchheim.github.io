@@ -92,3 +92,17 @@ function configsEqual(a: SchichtBase | null, b: SchichtBase | null): boolean {
 export function isOvernightSchicht(config: SchichtBase): boolean {
   return config.ende < config.beginn;
 }
+
+/** Kurznamen der Wochentage; Index 1 (Mo) bis 7 (So). */
+export const DAY_LABELS = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
+
+/**
+ * Vergleicht Beginn, Ende und Pause zweier Zeitangaben.
+ *
+ * @param a - Erste Zeitangabe.
+ * @param b - Zweite Zeitangabe.
+ * @returns `true`, wenn alle drei Werte gleich sind.
+ */
+export function gleicheZeiten(a: SchichtBase, b: SchichtBase): boolean {
+  return a.beginn === b.beginn && a.ende === b.ende && a.pause === b.pause;
+}

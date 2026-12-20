@@ -2,6 +2,52 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (260)
+
+### ci (Pruefung vor dem Deploy, atomarer Push)
+
+- `deploy.yml` laesst `release:check` (mit Lint, Format und Tests) auf `dev`, `main` und in Pull Requests laufen;
+  GitHub Pages nur auf `main` und nur nach gruener Pruefung. Bun-Version aus `.bun-version`.
+- `scripts/deploy.sh` veroeffentlicht `main` und `dev` mit einem `git push --atomic`; `release:deploy:*` pusht `dev`
+  nicht mehr vorab.
+- `dbSet.test.ts` wird uebersprungen, wenn die DB-Icons ohne Asset-Schluessel verschluesselt vorliegen.
+- Dependabot (bun, GitHub Actions) gegen `dev`.
+
+## 2026-12-20 (259)
+
+### fix (Jahreswechsel, Arbeitszeit)
+
+- Jahreswechsel ging nicht: "Auswählen" wurde mit den uebrigen Knoepfen gesperrt (`DBLoadingButton` setzte das native
+  `disabled = false` beim naechsten Render zurueck). `buttonDisable(true, id)` nimmt jetzt einen Knopf aus.
+- Der Vorlagen-Editor (Admin) ueberschrieb den Arbeitszeit-Stand der Einstellungen; das naechste Speichern schrieb dann
+  die Vorlagen-Werte ins eigene Profil. Nur die Instanz der Einstellungen meldet noch (`fuerEinstellungen`).
+- Arbeitszeit: Zeitaenderungen gingen ohne Klick auf den Haken verloren. Die Zeitzeile uebernimmt jetzt beim Verlassen,
+  mit Enter und mit "Fertig"; "Verwerfen" nimmt zurueck. Felder mit Beschriftung, ohne Umbruch.
+- Arbeitszeit: "Neue Zeitvariante" ging ohne "Uebernehmen" verloren. Sind Tage gewaehlt und die Zeiten geaendert, gilt
+  sie jetzt beim Klick ausserhalb (auch "Speichern"), mit Enter und mit "Fertig"; "Verwerfen" schliesst ohne Uebernahme.
+  Gleiche Felder wie in der Zeitzeile (`ZeitFelder`, `NeueZeitvariante`).
+- Admin → Profil-Vorlagen: "Speichern" nahm eine noch offene Zeitvariante nicht mit. Das Arbeitszeit-Panel meldet
+  Aenderungen jetzt sofort an `onChange`, nicht erst im Effect.
+
+### feat (Jahr, VorgabenGeld)
+
+- Einstellungen: Jahr mit Plus/Minus waehlbar; geladen wird weiter erst mit "Auswählen".
+- Admin → VorgabenGeld: "Jahr anlegen" uebernimmt den letzten Stand des Vorjahres in den Januar; ein vorhandenes Jahr
+  wird nur gewaehlt.
+
+## 2026-12-20 (258)
+
+### chore (Bun 1.5, Branch `feature/bun-1.5`)
+
+- Bun 1.5.0 (`.bun-version`, `@types/bun`), `@db-ux/core-foundations` 6.7.0, `vite` 8.4.4, `puppeteer` 26.3.0.
+- `lint`/`lint:fix` laufen ueber `bun lint` (liest weiter `eslint.config.js`).
+- `release:check`: typecheck, lint, lint:css, format:check und test parallel, danach build.
+- Pre-Commit ohne `lint-staged`: formatiert gestagte Dateien unter `src/` und `test/`, lintet gestagte Dateien,
+  danach `lint:css`.
+- `bunfig.toml`: `minimumReleaseAge` 3 Tage.
+- Tests an Bun 1.5 angepasst (`vi.mock` wird gehoben, fehlende Mock-Exporte, Fake-Timer, Shims in `test/setupBun.ts`
+  entfallen); neuer Test schreibt die Ausgabe von `formatCurrency` fest.
+
 ## 2026-12-15 (257)
 
 ### feat (Formular-Editor: Name unter der Unterschrift)

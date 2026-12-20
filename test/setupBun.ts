@@ -6,12 +6,6 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 // Echte Testfehler werden weiterhin vom Bun-Testrunner erkannt und gemeldet.
 process.on('unhandledRejection', () => {});
 
-type ViCompat = typeof vi & {
-  hoisted?: <T>(factory: () => T) => T;
-  advanceTimersByTimeAsync?: (ms: number) => Promise<void>;
-  setSystemTime?: (now?: number | Date | string) => void;
-};
-
 GlobalRegistrator.register({
   url: 'http://localhost/',
 });
@@ -41,25 +35,6 @@ document.addEventListener = ((
 
   originalDocumentAddEventListener(type, listener, options);
 }) as typeof document.addEventListener;
-
-const bunVi = vi as ViCompat;
-
-if (typeof bunVi.hoisted !== 'function') {
-  bunVi.hoisted = <T>(factory: () => T): T => factory();
-}
-
-if (typeof bunVi.advanceTimersByTimeAsync !== 'function') {
-  bunVi.advanceTimersByTimeAsync = async (ms: number): Promise<void> => {
-    bunVi.advanceTimersByTime(ms);
-    await Promise.resolve();
-  };
-}
-
-if (typeof bunVi.setSystemTime !== 'function') {
-  bunVi.setSystemTime = (now?: number | Date | string): void => {
-    setSystemTime(typeof now === 'string' ? new Date(now) : now);
-  };
-}
 
 // happy-dom kennt `<dialog>.showModal()`/`close()` nicht. Die Dialoge der App (DB-Drawer ueber
 // nativem `<dialog>`) brauchen im Test nur das `open`-Attribut -- Fokus-Falle und Top-Layer

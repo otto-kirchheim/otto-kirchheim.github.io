@@ -4,9 +4,8 @@
 #
 # Standardablauf:
 #   1. `dev` aktualisieren und Checks ausführen
-#   2. `dev` nach `main` mergen
-#   3. `main` pushen -> GitHub Pages Workflow deployed automatisch
-#   4. zurück auf `dev` wechseln und auf den neuen Stand fast-forwarden
+#   2. `dev` nach `main` mergen, zurück auf `dev` und auf den neuen Stand fast-forwarden
+#   3. `main` und `dev` in einem atomaren Push veröffentlichen -> GitHub Pages deployt
 #
 # Verwendung:
 #   ./scripts/deploy.sh
@@ -156,9 +155,6 @@ SHARED_PIN_AKTUALISIERT=false
 if ! git diff --quiet -- bun.lock; then
   SHARED_PIN_AKTUALISIERT=true
   run_cmd git commit -am "chore: pin shared auf aktuellen ${SOURCE_BRANCH}-Stand"
-  if [[ "$PUSH_CHANGES" == true ]]; then
-    run_cmd git push "$REMOTE" "$SOURCE_BRANCH"
-  fi
 fi
 
 # Produktion darf nur shared-Staende nutzen, die auf shared/main liegen oder dasselbe src/ haben (scripts/check-shared-pin.sh,
@@ -185,19 +181,17 @@ run_cmd git checkout "$TARGET_BRANCH"
 run_cmd git pull --ff-only "$REMOTE" "$TARGET_BRANCH"
 run_cmd git merge --no-ff "$SOURCE_BRANCH" -m "chore: deploy ${SOURCE_BRANCH} to ${TARGET_BRANCH}"
 
-if [[ "$PUSH_CHANGES" == true ]]; then
-  run_cmd git push "$REMOTE" "$TARGET_BRANCH"
-fi
-
 if [[ "$KEEP_ON_SOURCE" == true ]]; then
   run_cmd git checkout "$SOURCE_BRANCH"
   run_cmd git merge --ff-only "$TARGET_BRANCH"
-
-  if [[ "$PUSH_CHANGES" == true ]]; then
-    run_cmd git push "$REMOTE" "$SOURCE_BRANCH"
-  fi
 else
   echo "ℹ️ Staying on '$TARGET_BRANCH'."
+fi
+
+# Ein atomarer Push: main und dev kommen zusammen auf dem Remote an oder gar nicht. Vorher wird dev nicht
+# gepusht (auch nicht Versions- oder Pin-Commit).
+if [[ "$PUSH_CHANGES" == true ]]; then
+  run_cmd git push --atomic "$REMOTE" "$TARGET_BRANCH" "$SOURCE_BRANCH"
 fi
 
 echo "✅ Done. Push to '$TARGET_BRANCH' should trigger the GitHub Pages deployment workflow."

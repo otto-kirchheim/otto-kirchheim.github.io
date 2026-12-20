@@ -165,7 +165,9 @@ describe('FetchRetry.ts', () => {
         expect.objectContaining({ method: 'GET' }),
       );
       expect(sessionStorage.getItem('currentServerUrl')).toBe(secondaryServerUrl);
-      expect(sessionStorage.getItem('lastServerContact')).toBe(MOCK_DATE_NOW.toString());
+      // Der Hauptserver bekommt seinen zweiten Versuch erst nach PRIMARY_PROBE_RETRY_DELAY_MS (1000 ms auf der
+      // Fake-Uhr); der Erfolgs-Zeitstempel ist daher der Zeitpunkt nach dieser Wartezeit.
+      expect(sessionStorage.getItem('lastServerContact')).toBe((MOCK_DATE_NOW + 1000).toString());
       expect(createSnackBar).toHaveBeenCalledTimes(1); // For "connecting..."
     });
 

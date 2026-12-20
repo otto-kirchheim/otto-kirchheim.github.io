@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const zeigeTabMock = vi.fn(() => true);
+const { zeigeTabMock } = vi.hoisted(() => ({ zeigeTabMock: vi.fn(() => true) }));
 vi.mock('@/shared/model/navigation/tabController', () => ({ zeigeTab: zeigeTabMock }));
 
 import '@/app/features';

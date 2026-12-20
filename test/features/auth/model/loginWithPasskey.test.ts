@@ -1,16 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const userLoginSuccessMock = vi.fn();
-const setLoadingMock = vi.fn();
-const clearLoadingMock = vi.fn();
-const beginPasskeyLoginMock = vi.fn();
-const finishPasskeyLoginMock = vi.fn();
-const meMock = vi.fn();
-const resetTokenStateMock = vi.fn();
-const startAuthenticationMock = vi.fn();
-const browserSupportsWebAuthnMock = vi.fn();
-const hideMock = vi.fn();
+const {
+  userLoginSuccessMock,
+  setLoadingMock,
+  clearLoadingMock,
+  beginPasskeyLoginMock,
+  finishPasskeyLoginMock,
+  meMock,
+  resetTokenStateMock,
+  startAuthenticationMock,
+  browserSupportsWebAuthnMock,
+  hideMock,
+} = vi.hoisted(() => ({
+  userLoginSuccessMock: vi.fn(),
+  setLoadingMock: vi.fn(),
+  clearLoadingMock: vi.fn(),
+  beginPasskeyLoginMock: vi.fn(),
+  finishPasskeyLoginMock: vi.fn(),
+  meMock: vi.fn(),
+  resetTokenStateMock: vi.fn(),
+  startAuthenticationMock: vi.fn(),
+  browserSupportsWebAuthnMock: vi.fn(),
+  hideMock: vi.fn(),
+}));
 
 registerHook('auth:login-success', userLoginSuccessMock);
 

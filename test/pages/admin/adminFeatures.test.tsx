@@ -11,6 +11,7 @@ vi.mock('@/pages/admin/api/api', () => ({
   updateAdminDoc: vi.fn(),
   deleteAdminDoc: vi.fn(),
   fetchAdminUserNameMap: vi.fn(async () => ({})),
+  fetchAdminUserLoginMap: vi.fn(async () => ({})),
 }));
 
 import '@/app/features';

@@ -1,5 +1,7 @@
 [install]
 linker = "hoisted"
+# Neue Versionen erst nach 3 Tagen aufloesen (Schutz vor kompromittierten Releases).
+minimumReleaseAge = 259200
 
 [test]
 root = "."

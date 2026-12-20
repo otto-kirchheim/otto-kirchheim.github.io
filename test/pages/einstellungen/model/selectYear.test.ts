@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const viCompat = vi as typeof vi & {
-  hoisted: <T>(factory: () => T) => T;
-};
-
-const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock } = viCompat.hoisted(() => ({
+const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock } = vi.hoisted(() => ({
   createSnackBarMock: vi.fn(),
   setLoadingMock: vi.fn(),
   loadUserDatenMock: vi.fn(),
