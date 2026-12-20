@@ -3,11 +3,6 @@ import '@/app/features';
 import { unlinkEwtRefsForDeletedIds } from '@/shared/lib/ressource/unlinkEwtRefs';
 import { createCustomTable } from '@/shared/ui/custom-table/CustomTable';
 
-const viCompat = vi as typeof vi & {
-  hoisted: <T>(factory: () => T) => T;
-  advanceTimersByTimeAsync: (ms: number) => Promise<void>;
-};
-
 // --- Hoisted mocks ---
 const {
   mockCreateSnackBar,
@@ -17,7 +12,7 @@ const {
   mockEwtBulk,
   mockNBulk,
   mockAktualisiereBerechnung,
-} = viCompat.hoisted(() => ({
+} = vi.hoisted(() => ({
   mockCreateSnackBar: vi.fn(),
   mockUpdateMyProfile: vi.fn(),
   mockBzBulk: vi.fn(),
@@ -413,7 +408,7 @@ describe('autoSave', () => {
       expect(getResourceStatus('settings').status).toBe('pending');
 
       // Timer ablaufen lassen
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockUpdateMyProfile).toHaveBeenCalledWith(mockProfile);
       expect(getResourceStatus('settings').status).toBe('saved');
@@ -424,7 +419,7 @@ describe('autoSave', () => {
       mockUpdateMyProfile.mockRejectedValue(new Error('Profile save failed'));
 
       scheduleAutoSave('settings');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(getResourceStatus('settings').status).toBe('error');
       expect(getResourceStatus('settings').lastError).toContain('Profile save failed');
@@ -439,7 +434,7 @@ describe('autoSave', () => {
       expect(getResourceStatus('settings').status).toBe('pending');
 
       // Sollte nicht versuchen zu speichern
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
       expect(mockUpdateMyProfile).not.toHaveBeenCalled();
     });
 
@@ -449,7 +444,7 @@ describe('autoSave', () => {
       mockUpdateMyProfile.mockResolvedValue({ data: { test: true, fromServer: true }, updatedAt });
 
       scheduleAutoSave('settings');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(getResourceStatus('settings').status).toBe('saved');
       expect(Storage.get<{ test: boolean; fromServer: boolean }>('VorgabenU')).toEqual({
@@ -469,7 +464,7 @@ describe('autoSave', () => {
       );
 
       scheduleAutoSave('settings');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 10);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 10);
       expect(getResourceStatus('settings').status).toBe('saving');
 
       // Während des laufenden Saves erneut geändert → wird als "queued" vorgemerkt
@@ -480,7 +475,7 @@ describe('autoSave', () => {
       mockUpdateMyProfile.mockResolvedValue({ data: { test: true } });
 
       resolveSave({ data: { test: true } });
-      await viCompat.advanceTimersByTimeAsync(10);
+      await vi.advanceTimersByTimeAsync(10);
 
       // Der rekursive Retry sieht offline und bleibt pending statt erneut zu speichern
       expect(getResourceStatus('settings').status).toBe('pending');
@@ -519,7 +514,7 @@ describe('autoSave', () => {
         .mockResolvedValue({ created: [{ _id: 'new-id-2' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(15);
+      await vi.advanceTimersByTimeAsync(15);
       expect(getResourceStatus('BZ').status).toBe('saving');
       expect(mockBzBulk).toHaveBeenCalledTimes(1);
 
@@ -532,7 +527,7 @@ describe('autoSave', () => {
       await Promise.resolve();
       await Promise.resolve();
 
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
       await Promise.resolve();
       await Promise.resolve();
 
@@ -551,7 +546,7 @@ describe('autoSave', () => {
       mockBzBulk.mockResolvedValue({ created: [{ _id: 'new-id-1' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockBzBulk).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -615,7 +610,7 @@ describe('autoSave', () => {
       });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       const stored = Storage.get<Array<{ _id: string; Beginn: string }>>('dataBZ', { check: true });
       expect(stored.map(item => item._id).sort()).toEqual(['bz-apr', 'bz-mar']);
@@ -633,7 +628,7 @@ describe('autoSave', () => {
       mockBeBulk.mockResolvedValue({ created: [], updated: [{ _id: 'be1' }], deleted: [], errors: [] });
 
       scheduleAutoSave('BE');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockBeBulk).toHaveBeenCalled();
       expect(getResourceStatus('BE').status).toBe('saved');
@@ -650,7 +645,7 @@ describe('autoSave', () => {
       mockEwtBulk.mockResolvedValue({ created: [{ _id: 'ewt1' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('EWT');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockEwtBulk).toHaveBeenCalled();
       expect(getResourceStatus('EWT').status).toBe('saved');
@@ -676,7 +671,7 @@ describe('autoSave', () => {
       mockEwtBulk.mockResolvedValue({ created: [{ _id: 'ewt-cross-month' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('EWT');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockEwtBulk).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -716,7 +711,7 @@ describe('autoSave', () => {
       mockEwtBulk.mockResolvedValue({ created: [], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('EWT');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockEwtBulk).toHaveBeenCalledTimes(2);
       expect(mockEwtBulk).toHaveBeenNthCalledWith(
@@ -762,7 +757,7 @@ describe('autoSave', () => {
       mockNBulk.mockResolvedValue({ created: [{ _id: 'n1' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('N');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockNBulk).toHaveBeenCalled();
       expect(getResourceStatus('N').status).toBe('saved');
@@ -775,7 +770,7 @@ describe('autoSave', () => {
       createMockTable('tableBZ', { create: [], update: [], delete: [] });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockBzBulk).not.toHaveBeenCalled();
       expect(getResourceStatus('BZ').status).toBe('idle');
@@ -812,7 +807,7 @@ describe('autoSave', () => {
     it('gibt zurück wenn keine Tabelle gefunden wird', async () => {
       // Kein table im DOM
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockBzBulk).not.toHaveBeenCalled();
     });
@@ -834,7 +829,7 @@ describe('autoSave', () => {
       mockBzBulk.mockRejectedValue(new Error('Server error'));
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(getResourceStatus('BZ').status).toBe('error');
       expect(getResourceStatus('BZ').lastError).toBe('Server error');
@@ -858,7 +853,7 @@ describe('autoSave', () => {
       mockBzBulk.mockResolvedValue({ created: [{ _id: 'id1' }], updated: [], deleted: [], errors: [] });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       const stored = Storage.get<unknown[]>('dataBZ');
       expect(stored).toHaveLength(2); // Beide aktiven Zeilen
@@ -899,7 +894,7 @@ describe('autoSave', () => {
       });
 
       scheduleAutoSave('EWT');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       const stored = Storage.get<Array<{ _id: string; Buchungstag: string }>>('dataE', { check: true });
       expect(stored).toHaveLength(1);
@@ -920,7 +915,7 @@ describe('autoSave', () => {
       Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
 
       // Wenn saveResourceNow aufgerufen wird und offline → pending
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       // Sollte nicht aufgerufen worden sein weil offline → pending
       expect(getResourceStatus('BZ').status).toBe('pending');
@@ -972,7 +967,7 @@ describe('autoSave', () => {
       });
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(rowObj._state).toBe('error');
       expect((rowObj as { _errorMessage?: string })._errorMessage).toBe('Unbekannter Serverfehler');
@@ -1041,7 +1036,7 @@ describe('autoSave', () => {
       }));
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(row._state as string).toBe('error');
       expect(row._errorState).toBe('new');
@@ -1122,7 +1117,7 @@ describe('autoSave', () => {
       const newRow = table.getRows().find(r => r !== oldRow)!;
 
       scheduleAutoSave('BZ');
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockBzBulk).not.toHaveBeenCalled();
       expect(getResourceStatus('BZ').status).toBe('blocked');
@@ -1228,7 +1223,7 @@ describe('autoSave', () => {
       Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
       onlineCallback();
 
-      await viCompat.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+      await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
 
       expect(mockUpdateMyProfile).toHaveBeenCalled();
       expect(getResourceStatus('settings').status).toBe('saved');

@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const viCompat = vi as typeof vi & {
-  hoisted: <T>(factory: () => T) => T;
-};
-
 // --- Hoisted mocks ---
 const {
   mockSetLoading,
@@ -18,7 +14,7 @@ const {
   mockUpdateMyProfile,
   mockSaveEinstellungen,
   mockSyncFeatureTabs,
-} = viCompat.hoisted(() => ({
+} = vi.hoisted(() => ({
   mockSetLoading: vi.fn(),
   mockClearLoading: vi.fn(),
   mockButtonDisable: vi.fn(),
@@ -44,6 +40,7 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
   markResourcesIdle: mockMarkResourcesIdle,
   markResourceSaved: mockMarkResourceSaved,
   hasPendingTableChanges: mockHasPendingTableChanges,
+  applyAutoSaveSettings: vi.fn(),
 }));
 vi.mock('@/shared/api/apiService', () => ({
   profileApi: { updateMyProfile: mockUpdateMyProfile },

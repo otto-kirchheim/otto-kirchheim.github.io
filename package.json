@@ -15,16 +15,14 @@
     "new-feature": "bun scripts/new-feature.ts",
     "format": "bun fmt 'src/**/*.{ts,tsx}' 'test/**/*.{ts,tsx}'",
     "format:check": "bun fmt --check 'src/**/*.{ts,tsx}' 'test/**/*.{ts,tsx}'",
-    "lint-staged": "lint-staged",
-    "lint": "bunx --bun eslint src/ test/",
-    "lint:fix": "bunx --bun eslint src/ test/ --fix",
-    "lint:files": "bunx --bun eslint",
+    "lint": "bun lint --no-script src test",
+    "lint:fix": "bun lint --no-script --fix src test",
     "lint:css": "bunx --bun stylelint \"src/**/*.{css,scss}\" --max-warnings 0",
     "lint:css:fix": "bunx --bun stylelint \"src/**/*.{css,scss}\" --fix",
     "preview": "bunx --bun vite preview --outDir=../public/public",
     "test:watch": "TZ=Europe/Berlin bun test --isolate --watch",
     "coverage": "TZ=Europe/Berlin bun test --isolate --coverage",
-    "release:check": "bun run typecheck && bun run lint && bun run lint:css && bun run test && bun run build",
+    "release:check": "bun run --parallel typecheck lint lint:css format:check test && bun run build",
     "release": "bun run release:patch",
     "release:patch": "bun run release:check && bun ./scripts/release.ts patch",
     "release:minor": "bun run release:check && bun ./scripts/release.ts minor",
@@ -39,14 +37,6 @@
     "release:deploy:major": "bun ./scripts/release.ts major --preflight && bun run release:check && bun ./scripts/release.ts major --commit --push && bun run deploy:main:skip-checks",
     "prepare": "husky"
   },
-  "lint-staged": {
-    "**/*.{ts,tsx}": [
-      "bun run lint:files --"
-    ],
-    "src/**/*.{css,scss}": [
-      "bunx --bun stylelint"
-    ]
-  },
   "type": "module",
   "keywords": [],
   "author": "",
@@ -59,7 +49,7 @@
     "@eslint/js": "^10.0.1",
     "@happy-dom/global-registrator": "^21.0.4",
     "@material-symbols/font-400": "^0.51.0",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/file-saver": "^2.0.7",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -71,9 +61,8 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "husky": "^9.1.7",
-    "lint-staged": "^17.7.0",
     "postcss-scss": "^4.0.9",
-    "puppeteer": "^26.1.0",
+    "puppeteer": "^26.3.0",
     "sass": "^1.109.0",
     "stylelint": "^18.2.0",
     "stylelint-config-standard": "^41.1.0",
@@ -82,14 +71,14 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "unplugin-inject-preload": "^3.0.0",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vite-plugin-compression2": "^2.5.4",
     "vite-plugin-pwa": "^2.0.0"
   },
   "dependencies": {
     "@cantoo/pdf-lib": "2.11.1",
     "@db-ux/core-components": "6.7.0",
-    "@db-ux/core-foundations": "6.5.0",
+    "@db-ux/core-foundations": "6.7.0",
     "@db-ux/db-theme": "7.3.1",
     "@db-ux/react-core-components": "6.7.0",
     "@otto-kirchheim/nebengeld-shared": "github:otto-kirchheim/nebengeld-shared#dev",

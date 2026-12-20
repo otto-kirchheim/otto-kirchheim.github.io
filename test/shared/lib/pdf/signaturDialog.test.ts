@@ -1,19 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const clearMock = vi.fn();
-const offMock = vi.fn();
-const erstelleSignaturPadMock = vi.fn(() => ({ clear: clearMock, off: offMock }));
-const holeSignaturPngMock = vi.fn();
-const setzeSignaturPngMock = vi.fn();
+const { clearMock, offMock, erstelleSignaturPadMock, holeSignaturPngMock, setzeSignaturPngMock } = vi.hoisted(() => ({
+  clearMock: vi.fn(),
+  offMock: vi.fn(),
+  erstelleSignaturPadMock: vi.fn(() => ({ clear: clearMock, off: offMock })),
+  holeSignaturPngMock: vi.fn(),
+  setzeSignaturPngMock: vi.fn(),
+}));
 vi.mock('@/shared/lib/pdf/signaturePad', () => ({
   erstelleSignaturPad: erstelleSignaturPadMock,
   holeSignaturPng: holeSignaturPngMock,
   setzeSignaturPng: setzeSignaturPngMock,
+  SIGNATUR_LINIE_ANTEIL: 0.8,
 }));
 
-const storageGetMock = vi.fn();
-const storageSetMock = vi.fn();
-const storageRemoveMock = vi.fn();
+const { storageGetMock, storageSetMock, storageRemoveMock } = vi.hoisted(() => ({
+  storageGetMock: vi.fn(),
+  storageSetMock: vi.fn(),
+  storageRemoveMock: vi.fn(),
+}));
 vi.mock('@/shared/lib/storage/Storage', () => ({
   default: { get: storageGetMock, set: storageSetMock, remove: storageRemoveMock },
 }));

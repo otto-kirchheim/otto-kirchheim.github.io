@@ -186,5 +186,5 @@ const daten = Storage.get("dataN", { default: defaultDaten });
 
 - **ESLint:** Flat Config (`eslint.config.js`)
 - **Prettier:** via `prettier.config.mjs`
-- **Pre-Commit:** Husky + lint-staged (automatisch bei `git commit`, nutzt `bun run`)
+- **Pre-Commit:** Husky (automatisch bei `git commit`): `bun fmt --staged` (`src/`, `test/`), `bun lint --staged`, `lint:css`
 - Regeln: `no-unused-expressions` erlaubt Short-Circuit & Ternary

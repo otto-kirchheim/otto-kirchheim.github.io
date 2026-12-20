@@ -2,6 +2,19 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (258)
+
+### chore (Bun 1.5, Branch `feature/bun-1.5`)
+
+- Bun 1.5.0 (`.bun-version`, `@types/bun`), `@db-ux/core-foundations` 6.7.0, `vite` 8.4.4, `puppeteer` 26.3.0.
+- `lint`/`lint:fix` laufen ueber `bun lint` (liest weiter `eslint.config.js`).
+- `release:check`: typecheck, lint, lint:css, format:check und test parallel, danach build.
+- Pre-Commit ohne `lint-staged`: formatiert gestagte Dateien unter `src/` und `test/`, lintet gestagte Dateien,
+  danach `lint:css`.
+- `bunfig.toml`: `minimumReleaseAge` 3 Tage.
+- Tests an Bun 1.5 angepasst (`vi.mock` wird gehoben, fehlende Mock-Exporte, Fake-Timer, Shims in `test/setupBun.ts`
+  entfallen); neuer Test schreibt die Ausgabe von `formatCurrency` fest.
+
 ## 2026-12-15 (257)
 
 ### feat (Formular-Editor: Name unter der Unterschrift)

@@ -12,4 +12,4 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 127
 fi
 
-bun run lint-staged
+bun fmt --staged 'src/**/*.{ts,tsx}' 'test/**/*.{ts,tsx}' && bun lint --no-script --staged && bun run lint:css
