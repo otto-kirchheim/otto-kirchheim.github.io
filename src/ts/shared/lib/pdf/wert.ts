@@ -1,13 +1,5 @@
-import {
-  FORMAT,
-  OPS,
-  alsVergleichswert,
-  datumMitFrist,
-  standardText,
-  summeGruppe,
-  summeUeberListe,
-  trifftBedingung,
-} from './aggregatoren';
+import { OPS, alsVergleichswert, datumMitFrist, summeGruppe, summeUeberListe, trifftBedingung } from './aggregatoren';
+import { formatiereWert } from './format';
 import { get } from './get';
 import { listenBeschriftung, schluesselAufPlatz } from './listen';
 import type { ListenAufloesung } from './listen';
@@ -17,12 +9,12 @@ import {
   summeBereinigtGruppe,
   summeGeldwertGruppe,
 } from './zulagenWerte';
+import { pruefeFormat } from '@otto-kirchheim/nebengeld-shared';
 import type {
   Berechnet,
   Daten,
   Feld,
   FeldBedingung,
-  FormatName,
   IVorgabeValue,
   Spalte,
   SonderZeileZelle,
@@ -80,19 +72,19 @@ const PLATZHALTER = /\{([^{}]+)\}/g;
 const SEITEN_PLATZHALTER = /^(seite|seiten)\s*([+-]\s*\d+)?$/;
 
 /**
- * Trennt `{Pfad}` von `{Pfad:Format}`. Ein unbekanntes `FormatName` wird ignoriert statt den Platzhalter
- * zu zerstören (Tippfehler).
+ * Trennt `{Pfad}` von `{Pfad:Format}` (am ersten `:`, damit `{Zeit:HH:mm}` geht). Ein ungültiges Format
+ * wird ignoriert statt den Platzhalter zu zerstören (Altbestand; der Editor lässt es nicht speichern).
  *
  * @param name - Inhalt zwischen den Klammern, z.B. `Pfad` oder `Pfad:Format`.
  * @returns Datenpfad und, falls bekannt, das gewünschte Format.
  */
-function zerlegePlatzhalter(name: string): { pfad: string; format?: FormatName } {
+function zerlegePlatzhalter(name: string): { pfad: string; format?: string } {
   const trimmed = name.trim();
   const doppelpunkt = trimmed.indexOf(':');
   if (doppelpunkt === -1) return { pfad: trimmed };
   const pfad = trimmed.slice(0, doppelpunkt).trim();
   const format = trimmed.slice(doppelpunkt + 1).trim();
-  return format in FORMAT ? { pfad, format: format as FormatName } : { pfad };
+  return pruefeFormat(format).fehler ? { pfad } : { pfad, format };
 }
 
 /**
@@ -117,13 +109,13 @@ export function datenPlatzhalter(text: string): string[] {
  */
 function formatiere(roh: unknown, f: Feld): string {
   if (roh === null || roh === undefined) return '';
-  return f.format ? FORMAT[f.format](roh) : standardText(roh);
+  return formatiereWert(roh, f.format);
 }
 
 /**
  * Ersetzt `{name}` in festen Texten: `{seite}`/`{seiten}` (Versatz siehe `SEITEN_PLATZHALTER`), `{heute}`,
  * sonst Datenpfad. Unbekannte Pfade werden leer, damit kein roher Platzhalter im PDF landet. Das Format
- * lässt sich erzwingen (`{heute:datumKurz}`), sonst greift der Fallback unformatierter Felder.
+ * lässt sich erzwingen (`{heute:DD.MM.}`), sonst greift der Fallback unformatierter Felder.
  *
  * @param text - Fester Text mit `{…}`-Platzhaltern.
  * @param daten - Nutzdaten für die Datenpfade.
@@ -140,10 +132,10 @@ function ersetzePlatzhalter(text: string, daten: Daten, kontext: Kontext): strin
       const versatz = seitenTreffer[2] ? Number(seitenTreffer[2].replace(/\s+/g, '')) : 0;
       return String(basis + versatz);
     }
-    if (pfad === 'heute') return FORMAT[format ?? 'datum'](kontext.heute);
+    if (pfad === 'heute') return formatiereWert(kontext.heute, format ?? 'DD.MM.YYYY');
     const roh = get(daten, pfad);
     if (roh === null || roh === undefined) return '';
-    return format ? FORMAT[format](roh) : standardText(roh);
+    return formatiereWert(roh, format);
   });
 }
 
@@ -156,7 +148,7 @@ function ersetzePlatzhalter(text: string, daten: Daten, kontext: Kontext): strin
  * @param kontext - Zeilen je Seite und Platzvergabe der Listen.
  * @returns Rohwert (Zahl, bei unbelegtem Listenplatz `undefined`).
  */
-function berechneAggregation(b: Berechnet, daten: Daten, kontext: Kontext): unknown {
+export function berechneAggregation(b: Berechnet, daten: Daten, kontext: Kontext): unknown {
   const q = b.ueber;
   const rows = q.startsWith('$')
     ? ausKontext(kontext[q as '$seite' | '$bisher' | '$laufend' | '$alle'], b.tabellen)
@@ -220,6 +212,71 @@ export function zeilenFuerUeber(ueber: string, tabelle: string, kontext: Kontext
 }
 
 /**
+ * Ergebnis einer Sonderzeilen-Zelle vor dem Format: fertiger Text (Überschrift, unbelegter Platz, `-`) oder ein Rohwert,
+ * den das Format der Zelle bzw. Spalte noch formatiert.
+ */
+type SonderZeileZelleErgebnis = { text: string } | { roh: unknown };
+
+/**
+ * Rechnet eine Sonderzeilen-Zelle aus, ohne zu formatieren (gemeinsame Grundlage von `sonderZeileZelleWert` und dem
+ * Eingabe-Abgleich im Editor).
+ *
+ * @param zelle - Zellenart (`kopf`, `summe`, `bereinigt`, `summeGeld`).
+ * @param spalte - Spalte, zu der die Zelle gehört.
+ * @param tabelleName - Key der Tabelle (für die Platzvergabe der Listen).
+ * @param rows - Zeilen der Sonderzeile (aus `zeilenFuerUeber()`).
+ * @param daten - Nutzdaten (für `VorgabenGeld`).
+ * @param kontext - Platzvergabe der Listen.
+ * @returns Fertiger Text oder Rohwert.
+ */
+function sonderZeileZelleErgebnis(
+  zelle: SonderZeileZelle,
+  spalte: Spalte,
+  tabelleName: string,
+  rows: Zeile[],
+  daten: Daten,
+  kontext: Kontext,
+): SonderZeileZelleErgebnis {
+  if (zelle.art === 'kopf') {
+    // Ohne dynamischen Platz ist das Spalten-Label die Überschrift.
+    if (!spalte.listenPlatz) return { text: spalte.label ?? '' };
+    const aufloesung = kontext.listen[tabelleName];
+    const schluessel = schluesselAufPlatz(aufloesung, spalte.listenPlatz.gruppe, spalte.listenPlatz.index);
+    const gruppe = aufloesung?.gruppen[spalte.listenPlatz.gruppe];
+    return { text: schluessel === undefined || !gruppe ? '' : listenBeschriftung(gruppe, schluessel) };
+  }
+
+  if (!spalte.listenPlatz) {
+    // Ankreuz-Spalte: der Wert entsteht erst je Zeile aus der Bedingung (`spaltenWert.ts`), es gibt
+    // nichts Flaches zu summieren -- "Summe" zählt die Zeilen, die die Bedingung erfüllen.
+    if (spalte.wenn) return { roh: rows.filter(z => trifftBedingung(spalte.wenn!, z)).length };
+    // Normale Spalte: reguläre Summe, auch ohne Zulagen-Bezug (EA/EWT/Bereitschaft-Fußsummen).
+    return { roh: OPS.summe(rows, spalte.key) };
+  }
+
+  const aufloesung = kontext.listen[tabelleName];
+  const gruppe = aufloesung?.gruppen[spalte.listenPlatz.gruppe];
+  const code = schluesselAufPlatz(aufloesung, spalte.listenPlatz.gruppe, spalte.listenPlatz.index);
+  // Keine Zulagen-Gruppe in dieser Tabelle: 0 (kaputte Konfiguration).
+  if (!gruppe) return { roh: 0 };
+  // Unbelegter Platz: leer statt einer 0, die eine echte Nullsumme vortäuschte.
+  if (code === undefined) return { text: '' };
+  const summe = summeUeberListe(rows, {
+    quelle: gruppe.quelle,
+    schluessel: gruppe.schluessel,
+    wert: gruppe.wert,
+    code,
+  });
+
+  if (zelle.art === 'summe') return { roh: summe };
+  if (zelle.art === 'bereinigt') {
+    const std = bereinigteZulagenStunden(code, summe);
+    return std === undefined ? { text: '-' } : { roh: std };
+  }
+  return { roh: geldwertZulagenCode(code, summe, (get(daten, 'VorgabenGeld') as IVorgabeValue | undefined) ?? {}) };
+}
+
+/**
  * Wert einer Sonderzeilen-Zelle für EINE Spalte (die x-Position kommt beim Zeichnen, siehe `build.ts`).
  * `rows` kommt einmal pro Sonderzeile aus `zeilenFuerUeber()`.
  *
@@ -239,53 +296,31 @@ export function sonderZeileZelleWert(
   daten: Daten,
   kontext: Kontext,
 ): string {
-  const format = zelle.format ?? spalte.format;
-  /**
-   * Formatiert mit dem Format der Zelle bzw. Spalte.
-   *
-   * @param roh - Rohwert.
-   * @returns Formatierter Text.
-   */
-  const formatiere = (roh: unknown): string => (format ? FORMAT[format](roh) : standardText(roh));
+  const ergebnis = sonderZeileZelleErgebnis(zelle, spalte, tabelleName, rows, daten, kontext);
+  return 'text' in ergebnis ? ergebnis.text : formatiereWert(ergebnis.roh, zelle.format ?? spalte.format);
+}
 
-  if (zelle.art === 'kopf') {
-    // Ohne dynamischen Platz ist das Spalten-Label die Überschrift.
-    if (!spalte.listenPlatz) return spalte.label ?? '';
-    const aufloesung = kontext.listen[tabelleName];
-    const schluessel = schluesselAufPlatz(aufloesung, spalte.listenPlatz.gruppe, spalte.listenPlatz.index);
-    const gruppe = aufloesung?.gruppen[spalte.listenPlatz.gruppe];
-    return schluessel === undefined || !gruppe ? '' : listenBeschriftung(gruppe, schluessel);
-  }
-
-  if (!spalte.listenPlatz) {
-    // Ankreuz-Spalte: der Wert entsteht erst je Zeile aus der Bedingung (`spaltenWert.ts`), es gibt
-    // nichts Flaches zu summieren -- "Summe" zählt die Zeilen, die die Bedingung erfüllen.
-    if (spalte.wenn) return formatiere(rows.filter(z => trifftBedingung(spalte.wenn!, z)).length);
-    // Normale Spalte: reguläre Summe, auch ohne Zulagen-Bezug (EA/EWT/Bereitschaft-Fußsummen).
-    return formatiere(OPS.summe(rows, spalte.key));
-  }
-
-  const aufloesung = kontext.listen[tabelleName];
-  const gruppe = aufloesung?.gruppen[spalte.listenPlatz.gruppe];
-  const code = schluesselAufPlatz(aufloesung, spalte.listenPlatz.gruppe, spalte.listenPlatz.index);
-  // Keine Zulagen-Gruppe in dieser Tabelle: 0 (kaputte Konfiguration).
-  if (!gruppe) return formatiere(0);
-  // Unbelegter Platz: leer statt einer 0, die eine echte Nullsumme vortäuschte.
-  if (code === undefined) return '';
-  const summe = summeUeberListe(rows, {
-    quelle: gruppe.quelle,
-    schluessel: gruppe.schluessel,
-    wert: gruppe.wert,
-    code,
-  });
-
-  if (zelle.art === 'summe') return formatiere(summe);
-  if (zelle.art === 'bereinigt') {
-    const std = bereinigteZulagenStunden(code, summe);
-    return std === undefined ? '-' : formatiere(std);
-  }
-  const geld = geldwertZulagenCode(code, summe, (get(daten, 'VorgabenGeld') as IVorgabeValue | undefined) ?? {});
-  return formatiere(geld);
+/**
+ * Rohwert einer Sonderzeilen-Zelle vor dem Format (für den Eingabe-Abgleich im Editor).
+ *
+ * @param zelle - Zellenart und optionales Format.
+ * @param spalte - Spalte, zu der die Zelle gehört.
+ * @param tabelleName - Key der Tabelle.
+ * @param rows - Zeilen der Sonderzeile.
+ * @param daten - Nutzdaten.
+ * @param kontext - Platzvergabe der Listen.
+ * @returns Der Rohwert, `undefined` bei Zellen ohne Rohwert (Überschrift, unbelegter Platz, `-`).
+ */
+export function sonderZeileZelleRoh(
+  zelle: SonderZeileZelle,
+  spalte: Spalte,
+  tabelleName: string,
+  rows: Zeile[],
+  daten: Daten,
+  kontext: Kontext,
+): unknown {
+  const ergebnis = sonderZeileZelleErgebnis(zelle, spalte, tabelleName, rows, daten, kontext);
+  return 'roh' in ergebnis ? ergebnis.roh : undefined;
 }
 
 /**

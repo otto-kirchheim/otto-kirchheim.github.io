@@ -2,8 +2,7 @@ import type { INebengeld } from '@otto-kirchheim/nebengeld-shared';
 import type { FeaturePdfContext } from '@/shared/lib/feature';
 import { filterByMonat } from '@/shared/lib/date/getMonatFromItem';
 import { getMonatFromN } from './monat';
-import tableToArray from '@/shared/lib/ressource/tableToArray';
-import { tableIdOf } from '@/shared/lib/ressource/resourceConfig';
+import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
 import type { IPdfBase } from '@/shared/lib/pdf/pdfDaten';
 import type { IDatenN } from '@/types';
 
@@ -39,8 +38,8 @@ export function ezAbgeleiteteWerte(zeile: Pick<IPdfNebengeld, 'Beginn' | 'Ende'>
  * @param context - Exportmonat u. a. (`FeaturePdfContext`).
  * @returns `Daten.N` in der Form der Vorlagen-Pipeline.
  */
-export function baueEzPdfDaten({ monat }: FeaturePdfContext): { Daten: INebengeldPdfBody['Daten'] } {
-  const nRaw = filterByMonat(tableToArray<IDatenN>(tableIdOf('N')), monat, getMonatFromN);
+export function baueEzPdfDaten(context: FeaturePdfContext): { Daten: INebengeldPdfBody['Daten'] } {
+  const nRaw = filterByMonat(pdfZeilen<IDatenN>(context, 'N'), context.monat, getMonatFromN);
   return {
     Daten: {
       N: nRaw.map(n => {

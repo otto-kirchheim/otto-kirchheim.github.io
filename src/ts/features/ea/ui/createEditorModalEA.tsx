@@ -1,6 +1,5 @@
 import { createRef, type ChangeEvent, type SubmitEvent } from 'react';
 
-import type { Column } from '@/shared/ui/custom-table/CustomTable';
 import { CustomTable, Row } from '@/shared/ui/custom-table/CustomTable';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import MyFormModal from '@/shared/ui/modal/MyFormModal';
@@ -10,50 +9,15 @@ import MySelect from '@/shared/ui/form/MySelect';
 import showModal, { beiModalSchliessen, schliesseModal } from '@/shared/ui/modal/showModal';
 import getEwtDatenFuerZuordnung from '@/shared/lib/ressource/getEwtDatenFuerZuordnung';
 import { default as applySelectOptions } from '@/shared/ui/form/applySelectOptions';
-import type { CustomHTMLDivElement, IDatenEA, IDatenEWT } from '@/types';
+import { entgeltgruppeOptionsListe } from '@/shared/ui/form/entgeltgruppeAuswahl';
+import { entgeltgruppeSerie } from '@otto-kirchheim/nebengeld-shared';
+import type { CustomHTMLDivElement, IDatenEA, IDatenEWT, IVorgabenU } from '@/types';
 import Storage from '@/shared/lib/storage/Storage';
 import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { onEvent } from '@/shared/lib/events/appEvents';
 import { calculateEaDauerFromEwt, persistEaTableData } from '../model';
 import { TAETIGKEIT_VORSCHLAEGE } from '../model/taetigkeitVorschlaege';
-
-/**
- * Sucht eine Spaltendefinition der EA-Tabelle.
- *
- * @param row - Tabelle oder Zeile, deren Spalten durchsucht werden.
- * @param columnName - Spaltenname (`name`).
- * @returns Die gefundene Spalte.
- * @throws {Error} Wenn die Spalte nicht existiert.
- */
-const getColumn = (row: CustomTable<IDatenEA> | Row<IDatenEA>, columnName: string): Column<IDatenEA> => {
-  const column = row.columns.array.find(column => column.name === columnName);
-  if (!column) throw Error(`Spalte ${columnName} nicht gefunden`);
-  return column;
-};
-
-/**
- * Erzeugt ein Pflicht-Textfeld für eine Spalte, bei einer Zeile mit deren aktuellem Wert vorbelegt.
- *
- * @param row - Tabelle (Neuanlage) oder Zeile (Bearbeiten).
- * @param columnName - Spaltenname, aus dem Id und Beschriftung stammen.
- * @returns Das `MyInput`-Element.
- */
-const createTextElement = (row: CustomTable<IDatenEA> | Row<IDatenEA>, columnName: string) => {
-  const column = getColumn(row, columnName);
-  return (
-    <MyInput
-      divClass="sp-6"
-      type="text"
-      id={column.name}
-      name={column.longTitle}
-      value={row instanceof Row ? String(row.cells[column.name] ?? '') : undefined}
-      required
-    >
-      {column.longTitle}
-    </MyInput>
-  );
-};
 
 /**
  * Öffnet das Modal zum Bearbeiten (Zeile) bzw. Anlegen (Tabelle) eines EA-Eintrags. Ein gewählter
@@ -81,6 +45,7 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
   const ewtMap = new Map<string, IDatenEWT>(dataE.filter(e => e._id).map(e => [e._id as string, e]));
 
   const currentEwtRef = row instanceof Row ? row.cells.EWT : undefined;
+  const aktuelleEntgeltgruppe = row instanceof Row ? String(row.cells.Entgeltgruppe ?? '') : '';
 
   const usedEwtRefs = new Set(
     Storage.get<IDatenEA[]>('dataEA', { default: [] })
@@ -203,7 +168,21 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
           Tätigkeit
         </MyInput>
 
-        {createTextElement(row, 'Entgeltgruppe')}
+        <MySelect
+          className="sp-6"
+          required
+          id="Entgeltgruppe"
+          name="Entgeltgruppe"
+          title="Entgeltgruppe"
+          value={aktuelleEntgeltgruppe}
+          options={[
+            { value: '', text: 'Bitte wählen', disabled: true },
+            ...entgeltgruppeOptionsListe(
+              entgeltgruppeSerie(Storage.get<IVorgabenU>('VorgabenU')?.Pers.Entgeltgruppe),
+              aktuelleEntgeltgruppe,
+            ),
+          ]}
+        />
       </MyModalBody>
     </MyFormModal>,
   );
@@ -248,7 +227,7 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
         Tag: dayjs(form.querySelector<HTMLInputElement>('#Tag')?.value ?? 0).format('DD.MM.YYYY'),
         Dauer: form.querySelector<HTMLInputElement>('#Dauer')?.value ?? '',
         Taetigkeit: form.querySelector<HTMLInputElement>('#Taetigkeit')?.value ?? '',
-        Entgeltgruppe: form.querySelector<HTMLInputElement>('#Entgeltgruppe')?.value ?? '',
+        Entgeltgruppe: form.querySelector<HTMLSelectElement>('#Entgeltgruppe')?.value ?? '',
       };
 
       const hasDuplicateDay = table.rows.array.some(existingRow => {

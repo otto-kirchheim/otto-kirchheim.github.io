@@ -113,6 +113,27 @@ describe('AdminProfileTemplateContentEditor', () => {
     expect(container.textContent).toContain('Entgeltgruppe (Entgeltausgleich)');
   });
 
+  it('Auswahlfeld in Pers behaelt einen Wert ausserhalb der Liste als Option (kein stilles Leeren)', () => {
+    const { container } = zeichne({
+      zusatzPersFelder: [
+        {
+          key: 'Entgeltgruppe',
+          label: 'Entgeltgruppe (Entgeltausgleich)',
+          type: 'select',
+          options: [
+            { value: '', label: 'Bitte wählen…' },
+            { value: '105', label: '105' },
+          ],
+        },
+      ],
+      templateContent: normalizeTemplateContent({ Pers: { Entgeltgruppe: 'EG 5' } }),
+    });
+
+    const werte = [...container.querySelectorAll<HTMLOptionElement>('option')].map(o => o.value);
+    expect(werte).toContain('EG 5');
+    expect(werte).toContain('105');
+  });
+
   it('sperrt die Aktionsknoepfe waehrend des Speicherns', () => {
     const { container } = zeichne({ isSaving: true });
     klickeCheckbox(abschnittsSchalter(container, 'Fahrzeit'), true);

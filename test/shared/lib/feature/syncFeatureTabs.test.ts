@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const viCompat = vi as typeof vi & { hoisted: <T>(factory: () => T) => T };
-
-const { mockHasPendingTableChanges, mockGetResourceStatus, mockCreateSnackBar } = viCompat.hoisted(() => ({
+const { mockHasPendingTableChanges, mockGetResourceStatus, mockCreateSnackBar } = vi.hoisted(() => ({
   mockHasPendingTableChanges: vi.fn(),
   mockGetResourceStatus: vi.fn(),
   mockCreateSnackBar: vi.fn(),

@@ -26,6 +26,7 @@ import { schriftKurz } from './schriftartHelfer';
 import { leereSeite, zeilenHoeheAus } from './seitenHelfer';
 import { SchriftartDialog } from './SchriftartDialog';
 import type { FormularCode } from './datenKatalog';
+import { VorschauQuelle, type BenutzerVorschau } from './VorschauQuelle';
 import { DBButton, DBCheckbox, DBStack, DBTextarea } from '@db-ux/react-core-components';
 import { DbAuswahl } from '@/shared/ui/form/DbFeld';
 
@@ -219,7 +220,9 @@ function sammleRechtecke(
 export function FormularEditor({ formular, datei, value, onChange }: Props) {
   const [tab, setTab] = useState(0);
   const [armed, setArmed] = useState<Armed | null>(null);
-  const [vorschauLaeuft, setVorschauLaeuft] = useState<Werteart | null>(null);
+  const [vorschauLaeuft, setVorschauLaeuft] = useState<Werteart | 'benutzer' | null>(null);
+  // Daten eines Benutzers (nur Super-Admin) statt der Beispieldaten; `null` = Beispieldaten.
+  const [benutzerVorschau, setBenutzerVorschau] = useState<BenutzerVorschau | null>(null);
   // Anteil des Canvas an der Splitbreite in Prozent.
   const [splitAnteil, setSplitAnteil] = useState(58);
   const splitRef = useRef<HTMLDivElement>(null);
@@ -260,8 +263,8 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
   // Beispielwerte samt Renderer-Kontext -- die Feldliste zeigt damit dieselben Zahlen wie das PDF.
   // Neu berechnet, sobald sich die Konfiguration oder der Seiten-Tab ändert.
   const vorschau = useMemo(
-    () => erzeugeVorschau(value.tabellen, value.seiten, seitenIndex, formular),
-    [value.tabellen, value.seiten, seitenIndex, formular],
+    () => erzeugeVorschau(value.tabellen, value.seiten, seitenIndex, formular, 'beispiel', benutzerVorschau?.daten),
+    [value.tabellen, value.seiten, seitenIndex, formular, benutzerVorschau],
   );
 
   const [skalier, setSkalier] = useState<SkalierState | null>(null);
@@ -610,18 +613,22 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
   /**
    * Baut das PDF mit erzeugten Testdaten und öffnet es in einem neuen Fenster; Fehler erscheinen als Snackbar.
    *
-   * @param art - Art der Testwerte (Beispieldaten oder Platzhalter).
+   * @param art - Art der Testwerte: Beispieldaten, Platzhalter oder die Daten des gewählten Benutzers.
    */
-  async function testdatenVorschau(art: Werteart) {
+  async function testdatenVorschau(art: Werteart | 'benutzer') {
     setVorschauLaeuft(art);
+    const vorlagenUrl = URL.createObjectURL(datei);
     try {
-      const daten = erzeugeDummyDaten(value.tabellen, value.seiten, formular, art);
+      const daten =
+        art === 'benutzer' && benutzerVorschau
+          ? benutzerVorschau.daten
+          : erzeugeDummyDaten(value.tabellen, value.seiten, formular, art === 'benutzer' ? 'beispiel' : art);
       const bytes = await build(
         {
           version: 'vorschau',
           gueltigVon: '2026-01-01',
           gueltigBis: null,
-          layout: { template: URL.createObjectURL(datei), schriftart: value.schriftart, seiten: value.seiten },
+          layout: { template: vorlagenUrl, schriftart: value.schriftart, seiten: value.seiten },
           tabellen: value.tabellen,
           formular,
         },
@@ -633,7 +640,10 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
         eingebetteteFonts,
       );
       const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
-      window.open(URL.createObjectURL(blob), '_blank');
+      const pdfUrl = URL.createObjectURL(blob);
+      window.open(pdfUrl, '_blank');
+      // Das neue Fenster hat die Datei dann geladen; die URL hielte sonst die (ggf. fremden) Daten im Speicher.
+      setTimeout(() => URL.revokeObjectURL(pdfUrl), 60_000);
     } catch (error) {
       createSnackBar({
         message: `Vorschau fehlgeschlagen: ${error instanceof Error ? error.message : String(error)}`,
@@ -642,6 +652,7 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
         fixed: true,
       });
     } finally {
+      URL.revokeObjectURL(vorlagenUrl);
       setVorschauLaeuft(null);
     }
   }
@@ -706,9 +717,20 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
           {messModus ? 'Messen beenden' : 'Schriftgröße messen'}
         </DBButton>
         <DBStack direction="row" wrap gap="2x-small">
+          {benutzerVorschau && (
+            <DBButton
+              type="button"
+              variant="brand"
+              title={`Echte Daten von ${benutzerVorschau.name} – nur lesend, nichts wird gespeichert`}
+              disabled={vorschauLaeuft !== null}
+              onClick={() => void testdatenVorschau('benutzer')}
+            >
+              {vorschauLaeuft === 'benutzer' ? 'Erzeugt…' : 'Benutzerdaten'}
+            </DBButton>
+          )}
           <DBButton
             type="button"
-            variant="brand"
+            variant={benutzerVorschau ? 'outlined' : 'brand'}
             title="Fachlich passende Werte aus dem Datenkatalog — sieht aus wie ein ausgefülltes Formular"
             disabled={vorschauLaeuft !== null}
             onClick={() => void testdatenVorschau('beispiel')}
@@ -726,6 +748,8 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
           </DBButton>
         </DBStack>
       </DBStack>
+
+      <VorschauQuelle formular={formular} onChange={setBenutzerVorschau} />
 
       {schriftDialogOffen && (
         <SchriftartDialog

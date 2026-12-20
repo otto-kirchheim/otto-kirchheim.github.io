@@ -104,6 +104,11 @@ export interface FeaturePdfContext {
   vorgabenU: IVorgabenU;
   /** Geld-Vorgaben des Exportmonats. */
   vorgabenGeld: IVorgabenGeldType;
+  /**
+   * Zeilen je Ressource (alle Monate, Frontend-Format wie die Tabellenzeilen). Ohne Angabe liest das Feature die
+   * Tabellen im Tab; gesetzt wird sie nur fuer fremde Daten (Editor-Vorschau mit Benutzerdaten).
+   */
+  tabellen?: Partial<Record<FeatureResourceKey, unknown[]>>;
 }
 
 /** Eager gehaltene, rein deklarative Beschreibung eines Features (klein halten; aus dem Feature nur UI-freie Helfer wie Backend-Mapper, Monat, Zeitfenster). */

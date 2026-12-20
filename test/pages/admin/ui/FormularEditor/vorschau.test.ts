@@ -10,8 +10,8 @@ const tabellen: Record<string, TabellenDef> = {
     maxZeilen: 10,
     hoehe: 14,
     spalten: [
-      { key: 'Tag', x: 50, size: 10, format: 'datum' },
-      { key: 'betrag', x: 300, size: 10, format: 'waehrung' },
+      { key: 'Tag', x: 50, size: 10, format: 'DD.MM.YYYY' },
+      { key: 'betrag', x: 300, size: 10, format: '#.##0,00 €' },
     ],
   },
 };
@@ -25,7 +25,7 @@ function ersteSeite(maxZeilen: number): SeitenDef {
         x: 50,
         y: 60,
         size: 10,
-        format: 'waehrung',
+        format: '#.##0,00 €',
         berechnet: { op: 'summe', ueber: '$alle', feld: 'betrag' },
       },
       seitenzahl: { x: 400, y: 30, size: 8, text: 'Seite {seite} von {seiten}' },
@@ -43,7 +43,7 @@ function weitereSeite(maxZeilen: number): SeitenDef {
         x: 50,
         y: 700,
         size: 10,
-        format: 'waehrung',
+        format: '#.##0,00 €',
         berechnet: { op: 'summe', ueber: '$bisher', feld: 'betrag' },
       },
       hinweis: { x: 50, y: 720, size: 10, text: 'Übertrag von Seite {seite-1}' },
@@ -180,5 +180,27 @@ describe('erzeugeVorschau', () => {
       const { daten, kontext } = erzeugeVorschau(tabellen, [eigen], 0, 'ez', 'beispiel');
       expect(wert(eigen.felder.gibtsNichtImKatalog!, 'gibtsNichtImKatalog', daten, kontext)).toContain('Test');
     });
+  });
+});
+
+describe('erzeugeVorschau mit Benutzerdaten', () => {
+  it('nimmt die übergebenen Daten statt der Beispieldaten und rechnet Summen daraus', () => {
+    const echte = {
+      Daten: {
+        N: [
+          { Tag: '2026-03-01', betrag: 10 },
+          { Tag: '2026-03-02', betrag: 2.5 },
+        ],
+      },
+    };
+    const { daten, kontext } = erzeugeVorschau(tabellen, [ersteSeite(10)], 0, 'ez', 'beispiel', echte);
+    expect(daten).toBe(echte);
+    expect(kontext.$alle.haupt?.map(z => z.betrag)).toEqual([10, 2.5]);
+    expect(wert(ersteSeite(10).felder.gesamt!, 'gesamt', daten, kontext)).toBe('12,50 €');
+  });
+
+  it('leere Benutzerdaten ergeben leere Tabellen statt Beispielzeilen', () => {
+    const { kontext } = erzeugeVorschau(tabellen, [ersteSeite(10)], 0, 'ez', 'beispiel', { Daten: { N: [] } });
+    expect(kontext.$alle.haupt).toEqual([]);
   });
 });

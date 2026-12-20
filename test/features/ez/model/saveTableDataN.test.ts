@@ -15,7 +15,7 @@ vi.mock('@/shared/lib/ressource/tableToArray', () => ({
   default: tableToArrayMock,
 }));
 
-vi.mock('@/shared/lib/events/appEvents', () => ({ publishEvent: publishDataChangedMock }));
+vi.mock('@/shared/lib/events/appEvents', () => ({ onEvent: vi.fn(), publishEvent: publishDataChangedMock }));
 
 import { persistNebengeldTableData } from '@/features/ez/model';
 

@@ -1,13 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const cancelAllPendingMock = vi.fn();
-const clearLoadingMock = vi.fn();
-const hideAllFeatureTabsMock = vi.fn();
-const resetAbortMock = vi.fn();
-const logoutMock = vi.fn().mockResolvedValue(undefined);
-const unmountAdminTabMock = vi.fn();
-const zeigeTabMock = vi.fn(() => true);
-const publishEventMock = vi.fn();
+const {
+  cancelAllPendingMock,
+  clearLoadingMock,
+  hideAllFeatureTabsMock,
+  resetAbortMock,
+  logoutMock,
+  unmountAdminTabMock,
+  zeigeTabMock,
+  publishEventMock,
+} = vi.hoisted(() => ({
+  cancelAllPendingMock: vi.fn(),
+  clearLoadingMock: vi.fn(),
+  hideAllFeatureTabsMock: vi.fn(),
+  resetAbortMock: vi.fn(),
+  logoutMock: vi.fn().mockResolvedValue(undefined),
+  unmountAdminTabMock: vi.fn(),
+  zeigeTabMock: vi.fn(() => true),
+  publishEventMock: vi.fn(),
+}));
 
 vi.mock('@/shared/lib/storage/Storage', () => ({
   default: {

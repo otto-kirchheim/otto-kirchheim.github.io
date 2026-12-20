@@ -127,15 +127,17 @@ function getSubmit(): (event: Event) => void {
 
 describe('createAddModalEA', () => {
   describe('suggestNextEntgeltgruppe', () => {
-    it('zieht 1 von einer numerischen Entgeltgruppe ab', () => {
-      expect(suggestNextEntgeltgruppe({ Pers: { Entgeltgruppe: '9' } } as unknown as IVorgabenU)).toBe('8');
+    it('liefert die Entgeltgruppe davor in der Serie', () => {
+      expect(suggestNextEntgeltgruppe({ Pers: { Entgeltgruppe: '104' } } as unknown as IVorgabenU)).toBe('103');
+      expect(suggestNextEntgeltgruppe({ Pers: { Entgeltgruppe: '208' } } as unknown as IVorgabenU)).toBe('207');
+      expect(suggestNextEntgeltgruppe({ Pers: { Entgeltgruppe: '288' } } as unknown as IVorgabenU)).toBe('207');
     });
 
     it('liefert "" ohne gesetzte Entgeltgruppe', () => {
       expect(suggestNextEntgeltgruppe({ Pers: {} } as unknown as IVorgabenU)).toBe('');
     });
 
-    it('liefert "" bei nicht-numerischer Entgeltgruppe', () => {
+    it('liefert "" bei Entgeltgruppe ausserhalb der Liste', () => {
       expect(suggestNextEntgeltgruppe({ Pers: { Entgeltgruppe: 'A9' } } as unknown as IVorgabenU)).toBe('');
     });
   });
@@ -153,6 +155,43 @@ describe('createAddModalEA', () => {
       });
       onEventMock.mockReturnValue(vi.fn());
       calculateEaDauerFromEwtMock.mockReturnValue('08:00');
+    });
+
+    it('Entgeltgruppe: nur die Serie der Grund-Entgeltgruppe, Vorschlag = reguläre Stufe davor, Platzhalter gesperrt', () => {
+      storageGetMock.mockImplementation((key: string) => {
+        if (key === 'VorgabenU') return { Pers: { Entgeltgruppe: '207' } };
+        if (key === 'Jahr') return 2025;
+        if (key === 'Monat') return 6;
+        return undefined;
+      });
+      getEwtDatenMock.mockReturnValue([]);
+
+      createAddModalEA(makeTableEA([]));
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      render(showModalMock.mock.calls[0][0], container);
+
+      const optionen = [...container.querySelectorAll<HTMLOptionElement>('#Entgeltgruppe option')];
+      expect(optionen[0].value).toBe('');
+      expect(optionen[0].disabled).toBe(true);
+      expect(optionen.slice(1).map(o => o.value)).toEqual([
+        '201',
+        '202',
+        '203',
+        '204',
+        '205',
+        '206',
+        '266',
+        '277',
+        '207',
+        '288',
+        '208',
+        '209',
+        '210',
+        '211',
+        '212',
+        '213',
+      ]);
     });
 
     it('zeigt kein EWT-Auswahlfeld, wenn keine EWT-Einträge im Monat existieren', () => {

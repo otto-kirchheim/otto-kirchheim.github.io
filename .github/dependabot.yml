@@ -1,0 +1,31 @@
+# Wirkt erst, wenn die Datei auf dem Default-Branch (main) liegt. PRs gehen gegen dev; dort prüft deploy.yml.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    # Minor und Patch gesammelt: jeder PR kostet Actions-Minuten.
+    groups:
+      minor-und-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Git-Abhängigkeit, wird von scripts/deploy.sh gepinnt.
+      - dependency-name: '@otto-kirchheim/nebengeld-shared'
+      # Der Editor-ESLint braucht TypeScript 6 (typescript-eslint); geprüft wird mit `bun check`.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ['*']

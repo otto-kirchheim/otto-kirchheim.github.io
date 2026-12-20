@@ -4,11 +4,11 @@ import buttonDisable from '../../ui/button-loading/buttonDisable';
 import clearLoading from '../../ui/button-loading/clearLoading';
 import setLoading from '../../ui/button-loading/setLoading';
 import { createSnackBar } from '../../ui/snackbar/CustomSnackbar';
-import type { IVorgabenGeld, IVorgabenGeldType, IVorgabenU } from '@/types';
+import type { IVorgabenGeld, IVorgabenU } from '@/types';
 import { featureRegistry } from '@/shared/lib/feature';
 import type { FeaturePdfModus } from '@/shared/lib/feature';
 import dayjs from '@/shared/lib/date/configDayjs';
-import { splitOeInput } from '@/shared/lib/ressource/oeLevels';
+import { baueBasisDaten, vorgabenGeldImMonat } from './basisDaten';
 import { ladeUndErzeugePdf } from './ladeFormular';
 import { signaturDialog } from './signaturDialog';
 
@@ -30,57 +30,13 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
   setLoading(button.id);
   buttonDisable(true);
 
-  const VorgabenGeldDaten: IVorgabenGeld = Storage.get('VorgabenGeld', { check: true });
-  const VorgabenGeldHandler: ProxyHandler<IVorgabenGeld> = {
-    /**
-     * Liefert die Geld-Vorgaben eines Monats: Monat 1 als Basis, darueber die Aenderungen der
-     * Monate 2 bis `prop` in aufsteigender Reihenfolge.
-     *
-     * @param target - Vorgaben je Monat (nur Aenderungen ab Monat 2).
-     * @param prop - Monatsnummer als Property-Name.
-     * @returns Zusammengefuehrte Vorgaben fuer den Monat.
-     */
-    get: (target: IVorgabenGeld, prop: string): IVorgabenGeldType => {
-      const maxMonat: number = Number(prop);
-      let returnObjekt = target[1];
-      const keys = Object.keys(target).map(Number);
-      if (keys.length > 1 && maxMonat > 1 && Math.max(...keys.filter(key => key <= maxMonat)) > 1)
-        for (let monat = 2; monat <= maxMonat; monat++)
-          if (typeof target[monat] !== 'undefined') returnObjekt = { ...returnObjekt, ...target[monat] };
-      return returnObjekt;
-    },
-    /**
-     * Verbietet Schreibzugriffe auf die Vorgaben.
-     *
-     * @param _target - Vorgaben (ungenutzt).
-     * @param prop - Property-Name.
-     * @param newValue - Versuchter Wert.
-     * @returns Immer `false`.
-     */
-    set: (_target: IVorgabenGeld, prop: string, newValue) => {
-      console.log('veränderung von datenGeld nicht erlaubt:', prop, newValue);
-      return false;
-    },
-  };
-  const VorgabenGeld = new Proxy(VorgabenGeldDaten, VorgabenGeldHandler);
+  const VorgabenGeld: IVorgabenGeld = Storage.get('VorgabenGeld', { check: true });
 
   const Monat = Storage.get<number>('Monat', { check: true });
   const Jahr = Storage.get<number>('Jahr', { check: true });
   const localVorgabenU = Storage.get<IVorgabenU>('VorgabenU', { check: true });
-  // `Pers.OE` ist im Profil ein Freitextfeld (`"V.IW-MI-N-KSL-IL 03"`), die PDF-Vorlagen-Pipeline
-  // (`datenKatalog.ts`/`wert.ts`, `FORMAT.oe`) erwartet ein Ebenen-Array.
-  const pers = { ...localVorgabenU.Pers, OE: splitOeInput(localVorgabenU.Pers.OE) };
-
-  const data: Record<string, unknown> = {
-    // `Name` ist kein Profil-Feld (`IPers`), sondern nur Druckkomfort und wird hier zusammengesetzt.
-    VorgabenU: {
-      Pers: { ...pers, Name: `${pers.Nachname}, ${pers.Vorname}` },
-      Fahrzeit: localVorgabenU.Fahrzeit,
-    },
-    VorgabenGeld: VorgabenGeld[Monat],
-    Monat,
-    Jahr,
-  };
+  const vorgabenGeld = vorgabenGeldImMonat(VorgabenGeld, Monat);
+  const data = baueBasisDaten(localVorgabenU, vorgabenGeld, Monat, Jahr);
 
   // Das Feature zum Modus liefert Formular, Dateiprefix und (lazy) den Datenaufbau.
   const feature = featureRegistry.metaByPdfModus(modus);
@@ -91,10 +47,7 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
 
     // Daten: CustomTable-Zeilen -> kanonisches PDF-Daten-Format (datenKatalog.ts/wert.ts), aufgebaut vom Feature.
     const pdfTeil = await featureRegistry.load(feature.id, 'pdf');
-    Object.assign(
-      data,
-      pdfTeil.baueDaten({ monat: Monat, jahr: Jahr, vorgabenU: localVorgabenU, vorgabenGeld: VorgabenGeld[Monat] }),
-    );
+    Object.assign(data, pdfTeil.baueDaten({ monat: Monat, jahr: Jahr, vorgabenU: localVorgabenU, vorgabenGeld }));
 
     // Die Formularversion wird server-seitig aufgelöst (`GET /formulare/<formular>?stichtag=`), das PDF
     // client-seitig per `build()` erzeugt. Stichtag = erster Tag des Exportmonats (ein Formularwechsel

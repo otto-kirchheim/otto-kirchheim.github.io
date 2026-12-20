@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const viCompat = vi as typeof vi & {
-  hoisted: <T>(factory: () => T) => T;
-};
-
 const {
   overwriteUserDatenMock,
   aktualisiereBerechnungMock,
@@ -25,7 +21,7 @@ const {
   isAutoSaveEnabledMock,
   setAutoSaveEnabledMock,
   cancelAllPendingMock,
-} = viCompat.hoisted(() => ({
+} = vi.hoisted(() => ({
   overwriteUserDatenMock: vi.fn(),
   aktualisiereBerechnungMock: vi.fn(),
   generateTableBerechnungMock: vi.fn(),
@@ -95,7 +91,7 @@ vi.mock('@/shared/api/apiService', () => ({
   loadAllYearData: loadAllYearDataMock,
 }));
 
-vi.mock('@/shared/lib/events/appEvents', () => ({ publishEvent: publishEventMock }));
+vi.mock('@/shared/lib/events/appEvents', () => ({ onEvent: vi.fn(), publishEvent: publishEventMock }));
 vi.mock('@/shared/types/api', () => ({ unwrapEnvelope: vi.fn() }));
 
 vi.mock('@/shared/lib/autosave/autoSave', () => ({

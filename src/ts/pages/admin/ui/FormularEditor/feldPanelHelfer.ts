@@ -31,3 +31,27 @@ export function naechsterFreierSchluessel(felder: Record<string, Feld>, basis: s
   for (let i = 2; felder[key]; i++) key = `${basis}${i}`;
   return key;
 }
+
+/** Schlüssel-Basis des Namensfelds unter der Unterschrift (`unterschriftsname`, `unterschriftsname2`, ...). */
+export const UNTERSCHRIFTSNAME_BASIS = 'unterschriftsname';
+
+const UNTERSCHRIFTSNAME_KEY = new RegExp(`^${UNTERSCHRIFTSNAME_BASIS}\\d*$`);
+
+/**
+ * Sucht die Felder der Signatur-Sektion einer Seite. Beide tragen `nurBeiSignatur`; das Namensfeld erkennt man am
+ * Schlüssel (`UNTERSCHRIFTSNAME_BASIS`), das Datum ist das übrige `nurBeiSignatur`-Feld. So braucht es kein eigenes
+ * Typ-Feld (das Typsystem ist an drei Stellen gespiegelt).
+ *
+ * @param felder - Felder der Seite, nach Schlüssel.
+ * @returns Je Eintrag `[Schlüssel, Feld]`, `undefined` wenn nicht vorhanden; jeweils der erste Treffer.
+ */
+export function findeSignaturFelder(felder: Record<string, Feld>): {
+  datum?: [string, Feld];
+  name?: [string, Feld];
+} {
+  const eintraege = Object.entries(felder);
+  return {
+    datum: eintraege.find(([key, f]) => f.nurBeiSignatur && !UNTERSCHRIFTSNAME_KEY.test(key)),
+    name: eintraege.find(([key, f]) => f.nurBeiSignatur && UNTERSCHRIFTSNAME_KEY.test(key)),
+  };
+}

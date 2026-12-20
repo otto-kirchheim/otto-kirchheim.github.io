@@ -6,28 +6,12 @@ import { useEmailStatus } from '../model/emailStatusStore';
 import { useEinstellungenTeile } from '@/shared/model/einstellungen/einstellungenTeile';
 import { featureRegistry } from '@/shared/lib/feature';
 import useFeatureTabsVisible from '@/shared/model/navigation/useFeatureTabsVisible';
-import { TB_VALUES } from '@otto-kirchheim/nebengeld-shared';
-
-const TAETIGKEIT_VORSCHLAEGE = ['Arbeiter', 'Facharbeiter', 'Signalmechaniker', 'Signalmechaniker RBEG', 'Meister'];
-
-const BUNDESLAENDER = [
-  ['BW', 'Baden-Württemberg'],
-  ['BY', 'Bayern'],
-  ['BE', 'Berlin'],
-  ['BB', 'Brandenburg'],
-  ['HB', 'Bremen'],
-  ['HH', 'Hamburg'],
-  ['HE', 'Hessen'],
-  ['MV', 'Mecklenburg-Vorpommern'],
-  ['NI', 'Niedersachsen'],
-  ['NW', 'Nordrhein-Westfalen'],
-  ['RP', 'Rheinland-Pfalz'],
-  ['SL', 'Saarland'],
-  ['SN', 'Sachsen'],
-  ['ST', 'Sachsen-Anhalt'],
-  ['SH', 'Schleswig-Holstein'],
-  ['TH', 'Thüringen'],
-] as const;
+import {
+  BUNDESLAENDER,
+  GEWERK_VORSCHLAEGE,
+  GRUNDTAETIGKEIT_VORSCHLAEGE,
+  TB_VALUES,
+} from '@otto-kirchheim/nebengeld-shared';
 
 type FeldProps = { id: string; label: string; icon: string } & Partial<
   Omit<ComponentProps<typeof DBInput>, 'id' | 'label' | 'icon'>
@@ -68,8 +52,6 @@ function Auswahl({
   Omit<ComponentProps<typeof DBSelect>, 'id' | 'label' | 'icon'>
 >) {
   return (
-    // Die Optionen kommen als Kinder der Aufrufstelle; das sieht die statische Regel nicht.
-    // eslint-disable-next-line db-ux/select-requires-options
     <DBSelect
       id={id}
       label={label}
@@ -158,9 +140,9 @@ export default function PersoenlicheDatenPanel() {
           <option value="" disabled>
             Bundesland wählen…
           </option>
-          {BUNDESLAENDER.map(([code, name]) => (
-            <option key={code} value={code}>
-              {name}
+          {BUNDESLAENDER.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
             </option>
           ))}
         </Auswahl>
@@ -184,7 +166,7 @@ export default function PersoenlicheDatenPanel() {
         <Feld id="OE" label="OE" icon="market" placeholder="I.NA-MI-N-KSL-IL 03" required />
       </div>
       <div className="sp-md-6">
-        <Feld id="Gewerk" label="Gewerk" icon="market" placeholder="LST" required />
+        <Feld id="Gewerk" label="Gewerk" icon="market" placeholder="LST" dataList={[...GEWERK_VORSCHLAEGE]} required />
       </div>
       <div className="sp-md-6">
         <Feld
@@ -192,7 +174,7 @@ export default function PersoenlicheDatenPanel() {
           label="Tätigkeit / Stellenbezeichnung"
           icon="person"
           placeholder="Signalmechaniker RBEG"
-          dataList={TAETIGKEIT_VORSCHLAEGE}
+          dataList={[...GRUNDTAETIGKEIT_VORSCHLAEGE]}
         />
       </div>
       {featureFelder.map(({ id, PersFelder, versteckt }) => (

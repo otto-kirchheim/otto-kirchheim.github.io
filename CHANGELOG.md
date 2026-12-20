@@ -2,7 +2,21 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
-## 2026-12-20 (249)
+## 2026-12-20 (263)
+
+### fix (PDF-Vorlagen mit alten Formatnamen)
+
+- Vorlagen mit den frueheren Formatnamen (`datum`, `stunden`, …) werden beim Laden auf die Muster umgesetzt. Ohne das
+  fiel zwischen Frontend-Release und `migrate-format-muster.ts --apply` jeder PDF-Export aus.
+
+## 2026-12-20 (262)
+
+### feat (Jahreswechsel)
+
+- "Auswählen" mit anderem Jahr springt den Monat mit: vorwaerts auf Januar, rueckwaerts auf Dezember. Login und
+  Sitzungswiederherstellung behalten ihren Monat.
+
+## 2026-12-20 (261)
 
 ### fix (Bereitschaft ueber den Jahreswechsel)
 
@@ -13,7 +27,18 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
   als `update`. Ist der Januar schon abgedeckt, wird der Dezember trotzdem angelegt.
 - Scheitert der Jahreswechsel, endet der Ladezustand und es erscheint eine Meldung.
 
-## 2026-12-20 (248)
+## 2026-12-20 (260)
+
+### ci (Pruefung vor dem Deploy, atomarer Push)
+
+- `deploy.yml` laesst `release:check` (mit Lint, Format und Tests) auf `dev`, `main` und in Pull Requests laufen;
+  GitHub Pages nur auf `main` und nur nach gruener Pruefung. Bun-Version aus `.bun-version`.
+- `scripts/deploy.sh` veroeffentlicht `main` und `dev` mit einem `git push --atomic`; `release:deploy:*` pusht `dev`
+  nicht mehr vorab.
+- `dbSet.test.ts` wird uebersprungen, wenn die DB-Icons ohne Asset-Schluessel verschluesselt vorliegen.
+- Dependabot (bun, GitHub Actions) gegen `dev`.
+
+## 2026-12-20 (259)
 
 ### fix (Jahreswechsel, Arbeitszeit)
 
@@ -34,6 +59,155 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 - Einstellungen: Jahr mit Plus/Minus waehlbar; geladen wird weiter erst mit "Auswählen".
 - Admin → VorgabenGeld: "Jahr anlegen" uebernimmt den letzten Stand des Vorjahres in den Januar; ein vorhandenes Jahr
   wird nur gewaehlt.
+
+## 2026-12-20 (258)
+
+### chore (Bun 1.5, Branch `feature/bun-1.5`)
+
+- Bun 1.5.0 (`.bun-version`, `@types/bun`), `@db-ux/core-foundations` 6.7.0, `vite` 8.4.4, `puppeteer` 26.3.0.
+- `lint`/`lint:fix` laufen ueber `bun lint` (liest weiter `eslint.config.js`).
+- `release:check`: typecheck, lint, lint:css, format:check und test parallel, danach build.
+- Pre-Commit ohne `lint-staged`: formatiert gestagte Dateien unter `src/` und `test/`, lintet gestagte Dateien,
+  danach `lint:css`.
+- `bunfig.toml`: `minimumReleaseAge` 3 Tage.
+- Tests an Bun 1.5 angepasst (`vi.mock` wird gehoben, fehlende Mock-Exporte, Fake-Timer, Shims in `test/setupBun.ts`
+  entfallen); neuer Test schreibt die Ausgabe von `formatCurrency` fest.
+
+## 2026-12-15 (257)
+
+### feat (Formular-Editor: Name unter der Unterschrift)
+
+- Die Sektion "Signatur & Unterschriftsdatum" bekommt ein optionales, frei platzierbares Namensfeld
+  ("+ Name hinzufuegen"). Vorgabe: `{VorgabenU.Pers.Vorname} {VorgabenU.Pers.Nachname}`, der Text ist
+  aenderbar. Wie das Datum druckt es nur bei einer nicht-digitalen Unterschrift (`nurBeiSignatur`).
+- Erkannt wird es am Schluessel `unterschriftsname` (auch `unterschriftsname2` ...); das Datum bleibt das uebrige
+  `nurBeiSignatur`-Feld (`findeSignaturFelder`). Kein neues Typ-Feld, also keine Aenderung an shared oder den
+  Zod-Spiegeln. Benennt man das Feld in der Feldliste um, ist es keinem Abschnitt mehr zugeordnet.
+- Tests: `findeSignaturFelder`, Anlegen/Loeschen im `FeldPanel`.
+
+## 2026-12-15 (256)
+
+### feat (Formular-Editor: Vorschau mit Benutzerdaten, Format-Abgleich)
+
+- **Vorschau mit echten Daten:** Super-Admins waehlen im Editor neben den Beispieldaten einen Benutzer samt Monat
+  und Jahr. Die Daten kommen ueber die Admin-API (`admin/<ressource>?userId=`), werden wie im normalen Laden
+  gemappt und in dieselbe Reihenfolge (nach Tag, bei Gleichstand nach Id) gebracht, dann baut das `baueDaten`
+  des Features sie wie beim Download (`FeaturePdfContext.tabellen`, neue Hilfen `pdfZeilen`, `basisDaten`).
+  Nur lesend, nichts wird gespeichert. Bei Fehlern fallen Editor und Vorschau auf die Beispieldaten zurueck
+  (kurze Meldung, Details in der Konsole). Die Blob-URLs des Vorschau-PDFs werden wieder freigegeben.
+- **Format-Abgleich live:** Unter Feldern, Spalten und Sonderzeilen mit Format zeigt der Editor je Platzhalter
+  "Eingabe (Art) -> Ausgabe" und warnt, wenn das Format nicht zur Eingabe passt (z. B. Zahlenmuster auf Text,
+  Zeitmuster auf Datum ohne Uhrzeit, Tag ausserhalb 1-31). Nur Hinweis, gespeichert wird immer.
+- **Renderer:** Ein Tag (`DD`, `D`) oder Monat allein liest Ziffern-Strings und kleine Ganzzahlen als Tag bzw.
+  Monatsnummer; Zahlen ausserhalb des Bereichs, Booleans und kurze Ziffern-Strings ergeben nicht mehr
+  stillschweigend ein Datum von 1970, sondern bleiben leer. Dauer-Muster (`H:mm`) lesen auch Ziffern-Strings als
+  Minuten, `NaN` bleibt leer. `@liste`, `@oe` und `@grossbuchstaben` geben fuer Objekte nichts mehr als
+  "[object Object]" aus.
+- Tests: Abgleich, Eingaben je Feld/Spalte/Sonderzeile, Basisdaten, Laden fremder Daten inkl. Reihenfolge,
+  `VorschauQuelle` (Berechtigung, Rueckfall, Ausblenden, Formularwechsel).
+
+## 2026-12-15 (255)
+
+### feat (Auswahlfelder: Entgeltgruppe, Gewerk, Bundesland aus shared)
+
+- **Entgeltgruppe** ist ein Auswahlfeld (Liste `ENTGELTGRUPPEN` aus shared): Einstellungen (optional, leere
+  Option "Keine Angabe", alle Serien als Gruppen), EA-Eintrag anlegen/bearbeiten (nur die Serie der
+  Grund-Entgeltgruppe, gleiche erste Ziffer) sowie Admin-Profileditor und Profil-Vorlagen. Der EA-Vorschlag
+  ist jetzt die regulaere Stufe davor in der Serie (208 -> 207, 288 -> 207; Zwischenstufen
+  266/277/288/355/588 werden uebersprungen) statt "minus 1". Ein Altwert ausserhalb der Liste
+  (z. B. "EG 5") bleibt als eigene Option erhalten und geht beim Speichern nicht verloren.
+- **Gewerk** (Einstellungen) bekommt Vorschlaege (`datalist`: LST, FB, OL, 50Hz); Freitext bleibt erlaubt.
+- **Bundesland**: eine Liste aus shared statt vier Kopien (Einstellungen, `HOLIDAY_REGION_OPTIONS`,
+  `addressValidation`, Admin-Profileditor). Grundtaetigkeit-Vorschlaege (`Pers.Taetigkeit`) ebenfalls aus
+  shared; die EA-Tagestaetigkeit behaelt ihre eigene Liste.
+- Tests: Entgeltgruppen-Helfer, Serien-Filter im EA-Modal, Altwert-Erhalt (Einstellungen, Admin-Vorlagen),
+  `suggestNextEntgeltgruppe` neu.
+
+## 2026-12-15 (254)
+
+### chore (Dep-Updates, Patch-Range)
+
+- Alle Updates innerhalb Semver-Range (u. a. `@db-ux/agent-cli`, `@db-ux/core-stylelint`,
+  `@simplewebauthn/browser`, `signature_pad`, `eslint`, `eslint-config-prettier`, `lint-staged`,
+  `sass`, `stylelint`, `typescript-eslint`, `vite`). `typescript` bleibt bewusst auf 6.0.3 (7.x
+  noch nicht von typescript-eslint unterstuetzt).
+- `bun audit`: 4 moderate Findings bleiben (`glob`/`minimatch` ueber
+  `vite-plugin-pwa > workbox-build`, nur Build-Time/Service-Worker-Generierung, kein
+  Runtime-Risiko; Fix braucht Major-Bump der Kette).
+
+## 2026-12-02 (253)
+
+### chore (Dep-Updates: @db-ux/* 6.4.1 -> 6.5.0, stylelint-use-logical 2.1.3 -> 3.0.0, diverse Patch/Minor)
+
+- `@db-ux/core-components`, `@db-ux/core-foundations`, `@db-ux/react-core-components`,
+  `@db-ux/agent-cli`, `@db-ux/core-eslint-plugin`, `@db-ux/core-stylelint` 6.4.1 -> 6.5.0:
+  `DBTable` bekommt aufklappbare Zeilen (`details`/`summary`) + Mobile-List-Fixes,
+  `DBPopover`-Trigger-Erkennung robuster. Kein Breaking Change fuer unseren Code (`DBTable` wird
+  weiterhin nicht verwendet, eigene `CustomTable` bleibt).
+- `stylelint-use-logical` 2.1.3 -> 3.0.0 (Major, benoetigt stylelint > 18 -- erfuellt).
+- Patch/Minor: `signature_pad`, `@types/react`, `@vitejs/plugin-react`, `eslint`,
+  `eslint-config-prettier`, `lint-staged`, `puppeteer`, `typescript-eslint`, `vite`.
+  `typescript` bleibt bewusst auf 6.0.3 (7.x noch nicht von typescript-eslint unterstuetzt).
+  Typecheck/Lint/Stylelint/Build/Tests gruen (2427 Tests).
+
+## 2026-11-20 (252)
+
+### chore (Prettier-Formatierung nachgezogen)
+
+- `loadUserDaten.sync.ts`, `AdminUserList.tsx`, `AdminUserCard.test.tsx`,
+  `commitReihenfolge.test.ts`: reine Formatierung (`bun run format`), keine Logikaenderung.
+
+## 2026-11-20 (251)
+
+### chore (@db-ux/* Update 6.0.1 → 6.4.1, db-theme 7.2.0 → 7.3.1)
+
+- `eslint-plugin-db-ux` erkennt `options.map(...)`/Kinder-basierte `DBSelect`-Optionen inzwischen
+  korrekt; die drei `eslint-disable`-Kommentare fuer `db-ux/select-requires-options`
+  (`PersoenlicheDatenPanel.tsx`, `DbFeld.tsx`, `MySelect.tsx`) waren dadurch ungenutzt und sind
+  entfernt.
+- Keine Breaking Changes fuer unseren Code: `DBTable` wird nicht verwendet (eigene `CustomTable`),
+  `DBHeader`-Breakpoint-Aenderung betrifft nur die deprecated Variante (unveraendert), Button-
+  Spinner jetzt 24px statt 20px (rein optisch, Sichttoleranz). Typecheck/Lint/Stylelint/Build/Tests
+  gruen.
+
+## 2026-11-05 (250)
+
+### fix (doppelte Zeile nach inhaltsgleichem Create auf demselben Geraet)
+
+- Zwei `new`-Zeilen mit identischem Inhalt (z. B. versehentlich doppelt angelegt) konnten vom
+  Backend beim Speichern auf dasselbe Dokument dedupliziert werden (`findExactDuplicate`) und
+  dieselbe `_id` zurueckbekommen. Lokal blieben dann zwei Zeilen mit gleicher `_id` sichtbar,
+  obwohl der Server nur ein Dokument angelegt hatte.
+- `commitCreateAndUpdate` (`tableReducer.ts`) verwirft jetzt die zweite Zeile, sobald ihr eine
+  bereits vergebene `_id` zugeordnet wird.
+
+## 2026-10-25 (249)
+
+### chore (Chunk-Size-Warnung fuer lazy PDF-Font-Toolchain stummgeschaltet)
+
+- `vite.base-config.ts`: `chunkSizeWarningLimit` auf 800 angehoben. `fontkit`/`build`-Chunk (PDF-Font-Toolchain, ~740K/660K) liegen ueber dem Rolldown-Default von 500K, sind aber lazy geladen (nur beim PDF-Export/Formular-Editor, siehe #238) -- die generische Warnung war irrefuehrend.
+
+## 2026-10-29 (248)
+
+### feat (PDF-Formate als Muster statt fester Namen)
+
+- Formate sind jetzt Muster-Strings: Datum/Uhrzeit mit dayjs-Tokens (`DD.MM.YYYY`, `dd`, `MMMM`,
+  `HH:mm`, `H:mm` fuer Dauern ueber 24 h), Zahlen mit eigenem deutschem Muster auf
+  `Intl.NumberFormat` (`#.##0,00 €`, `#.##0,##`, `00`, `0,0 %`, Text davor/dahinter wie
+  `0 Tage`, Tausendertrenner `.` oder Leerzeichen mit Gruppengroesse aus dem Muster: `000 000 000`). Die vier Werttransformationen heissen jetzt `@liste`, `@grossbuchstaben`,
+  `@jaNein`, `@oe`.
+- Neue Engine `shared/lib/pdf/format.ts` (`formatiereWert`, `standardText`); `FORMAT` und
+  `standardText` aus `aggregatoren.ts` entfernt. Pruefung und Zerlegung kommen aus shared
+  (`pruefeFormat`, `sammleFormatFehler`).
+- Editor: Format als Freitext mit Vorschlagsliste (`FormatEingabe.tsx`, `FORMAT_VORSCHLAEGE`
+  statt `FORMATE`), Fehler erscheinen live am Feld und am Text mit `{Pfad:Format}`.
+  `FormularUpload` listet ungueltige Formate und sperrt das Speichern.
+- Hilfe-Dialog: Token-Tabellen fuer Datum, Zahl und Schluesselwoerter plus Beispiele.
+- Sichtbare Aenderungen: `MMM` (frueher `monatNameKurz`) liefert die dayjs-Kurzform (`Jan.`,
+  `März`, `Sept.`) statt drei Buchstaben; unlesbare Werte bei `D` werden leer (frueher Rohwert).
+  Zahlenmuster reichen Text, der keine Zahl ist, unveraendert durch (Feld mit Text ODER Nummer,
+  z. B. `### ### ###`); `NaN` wird leer statt `NaN €`.
+- Bestehende Vorlagen migriert das Backend-Skript `migrate:format-muster`.
 
 ## 2026-10-29 (247)
 
@@ -152,7 +326,6 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 - `SnackbarHost.tsx`: Body-Snackbars rendern jetzt in eine eigene Ebene (`.CustomSnackbar-ebene`, `popover="manual"`), die ein `MutationObserver` in den zuletzt geoeffneten `dialog[open]` haengt (sonst `document.body`). Im Dialog bleibt die Meldung bedienbar (nicht inert), das Popover hebt sie ueber den Dialog-Inhalt. Schliesst der Dialog, wandert die Ebene ohne Remount zurueck in den Body -- Meldungen laufen normal weiter.
 - `CustomSnackbar.css`: UA-Popover-Stil der Ebene neutralisiert (volle Viewport-Flaeche, transparent, klickdurchlaessig).
 - Verifiziert: 2 neue Tests in `CustomSnackbar.test.ts` (Ebene im offenen Dialog, Rueckkehr in den Body, oberster von zwei Dialogen); in Chrome headless gegen `showModal()`-Dialog im `<form>`: Meldung per Hit-Test sichtbar, Schliessen-Knopf klickbar, nach Dialog-Schliessen weiter sichtbar im Body.
-
 ## 2026-10-25 (239)
 
 ### perf (eigener Build-Chunk fuer @db-ux/*-Komponenten)

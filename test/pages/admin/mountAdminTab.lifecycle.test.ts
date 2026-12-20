@@ -14,6 +14,8 @@ const { mockMount, mockUnmount, mockFetchCurrentAdminCapabilities, mockGetActAsS
 vi.mock('@/shared/lib/react-root/reactRoot', () => ({ mount: mockMount, unmount: mockUnmount }));
 vi.mock('@/pages/admin/api/api', () => ({
   fetchCurrentAdminCapabilities: mockFetchCurrentAdminCapabilities,
+  issueVerificationLink: vi.fn(),
+  issuePasswordResetLink: vi.fn(),
 }));
 vi.mock('@/shared/model/session/actAsStatus', () => ({
   ACT_AS_STATUS_EVENT: 'actAsStatusChanged',

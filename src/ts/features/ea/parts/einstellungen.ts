@@ -1,11 +1,9 @@
 import type { FeatureParts } from '@/shared/lib/feature';
-import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
-import { validateOptionalTextInput } from '@/shared/lib/validation/addressValidation';
+import { setzeEntgeltgruppeWert } from '@/shared/ui/form/entgeltgruppeAuswahl';
 import EntgeltgruppeFeld from '../ui/EntgeltgruppeFeld';
-import { ENTGELTGRUPPE_LABEL } from '../model/entgeltgruppe';
 
 /** Liefert das Feld `#Entgeltgruppe`, sofern gerendert. */
-const feld = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>('#Entgeltgruppe');
+const feld = (): HTMLSelectElement | null => document.querySelector<HTMLSelectElement>('#Entgeltgruppe');
 
 /** Einstellungen-Slot des Entgeltausgleichs: kein eigener Abschnitt, nur das Pers-Feld „Entgeltgruppe“. */
 const einstellungen: FeatureParts['einstellungen'] = {
@@ -13,38 +11,26 @@ const einstellungen: FeatureParts['einstellungen'] = {
   PersFelder: EntgeltgruppeFeld,
 
   /**
-   * Traegt die gespeicherte Entgeltgruppe ein (leer, wenn keine gepflegt ist).
+   * Traegt die gespeicherte Entgeltgruppe ein (leer, wenn keine gepflegt ist). Ein Altwert ausserhalb der
+   * Liste bleibt als eigene Option erhalten und geht beim Speichern nicht verloren.
    *
    * @param vorgabenU - Benutzer-Vorgaben; `Pers.Entgeltgruppe` liefert den Wert.
    */
   read(vorgabenU) {
-    const input = feld();
-    if (input) input.value = vorgabenU.Pers.Entgeltgruppe ?? '';
+    const select = feld();
+    if (select) setzeEntgeltgruppeWert(select, vorgabenU.Pers.Entgeltgruppe ?? '');
   },
 
   /**
-   * Liest die Entgeltgruppe aus und prueft sie.
+   * Liest die gewaehlte Entgeltgruppe aus (leer = keine Angabe). Keine Textpruefung: Auswahlfeld.
    *
    * @param vorgabenU - Benutzer-Vorgaben mit den bereits eingesammelten persoenlichen Daten.
    * @returns `Pers` mit der Entgeltgruppe; leer, wenn das Feld fehlt.
-   * @throws {Error} Bei ungueltigen Zeichen (mit Snackbar-Hinweis).
    */
   collect(vorgabenU) {
-    const input = feld();
-    if (!input) return {};
-
-    if (!validateOptionalTextInput(input, ENTGELTGRUPPE_LABEL)) {
-      createSnackBar({
-        message: `Einstellungen > Persönliche Daten > "${ENTGELTGRUPPE_LABEL}": ${input.validationMessage}`,
-        status: 'error',
-        timeout: 4000,
-        fixed: true,
-      });
-      input.reportValidity();
-      input.focus();
-      throw new Error('Persönliche Daten fehlerhaft');
-    }
-    return { Pers: { ...vorgabenU.Pers, Entgeltgruppe: input.value } };
+    const select = feld();
+    if (!select) return {};
+    return { Pers: { ...vorgabenU.Pers, Entgeltgruppe: select.value } };
   },
 };
 

@@ -166,15 +166,35 @@ describe('Einstellungen ueber Feature-Slots', () => {
 
     it('steht im Panel direkt nach der Taetigkeit', async () => {
       const { container } = await zeichnePanel();
-      const ids = [...container.querySelectorAll('input')].map(input => input.id);
+      const ids = [...container.querySelectorAll('input, select')].map(feld => feld.id);
       expect(ids.indexOf('Entgeltgruppe')).toBe(ids.indexOf('Taetigkeit') + 1);
+      render(null, container);
+    });
+
+    it('ist ein Auswahlfeld mit allen Serien und leerer Option "Keine Angabe"', async () => {
+      const { container } = await zeichnePanel();
+      const select = container.querySelector<HTMLSelectElement>('select#Entgeltgruppe')!;
+      expect(select).not.toBeNull();
+      // `DBSelect` stellt eine eigene leere Platzhalter-Option voran; "Keine Angabe" ist die waehlbare leere Option.
+      expect([...select.options].some(option => option.value === '' && option.textContent === 'Keine Angabe')).toBe(
+        true,
+      );
+      expect([...select.querySelectorAll('optgroup:not([data-altwert])')].map(g => g.getAttribute('label'))).toEqual([
+        '1xx',
+        '2xx',
+        '3xx',
+        '4xx',
+        '5xx',
+        '6xx',
+      ]);
+      expect(select.querySelector('option[value="277"]')).not.toBeNull();
       render(null, container);
     });
 
     it('read traegt den Wert ein (leer ohne gepflegten Wert), collect schreibt ihn nach Pers', async () => {
       const { container, ea: slot } = await zeichnePanel();
       const ea = slot!;
-      const input = container.querySelector<HTMLInputElement>('#Entgeltgruppe')!;
+      const select = container.querySelector<HTMLSelectElement>('#Entgeltgruppe')!;
       const mit = { ...VorgabenUMock, Pers: { ...VorgabenUMock.Pers, Entgeltgruppe: '105' } } as IVorgabenU;
       const ohne = {
         ...VorgabenUMock,
@@ -182,30 +202,39 @@ describe('Einstellungen ueber Feature-Slots', () => {
       } as unknown as IVorgabenU;
 
       ea.read(mit);
-      expect(input.value).toBe('105');
+      expect(select.value).toBe('105');
       ea.read(ohne);
-      expect(input.value).toBe('');
+      expect(select.value).toBe('');
+      expect(ea.collect(mit).Pers).toEqual({ ...mit.Pers, Entgeltgruppe: '' });
 
-      input.value = '  104 ';
+      select.value = '104';
       expect(ea.collect(mit).Pers).toEqual({ ...mit.Pers, Entgeltgruppe: '104' });
       render(null, container);
     });
 
-    it('collect wirft bei ungueltigen Zeichen und markiert das Feld', async () => {
+    it('Altwert ausserhalb der Liste (z. B. "EG 5") bleibt beim Laden und Speichern erhalten', async () => {
       const { container, ea: slot } = await zeichnePanel();
       const ea = slot!;
-      const input = container.querySelector<HTMLInputElement>('#Entgeltgruppe')!;
-      input.value = '<105>';
+      const select = container.querySelector<HTMLSelectElement>('#Entgeltgruppe')!;
+      const alt = { ...VorgabenUMock, Pers: { ...VorgabenUMock.Pers, Entgeltgruppe: 'EG 5' } } as IVorgabenU;
 
-      expect(() => ea.collect(VorgabenUMock)).toThrow('Persönliche Daten fehlerhaft');
-      expect(input.getAttribute('data-custom-validity')).toBe('invalid');
+      ea.read(alt);
+      expect(select.value).toBe('EG 5');
+      expect(ea.collect(alt).Pers?.Entgeltgruppe).toBe('EG 5');
+
+      // Zweites Laden (z. B. Act-as-Wechsel): neuer Altwert ersetzt den alten, gelistete Werte bleiben waehlbar.
+      ea.read({ ...alt, Pers: { ...alt.Pers, Entgeltgruppe: 'EG 6' } } as IVorgabenU);
+      expect(select.value).toBe('EG 6');
+      expect(select.querySelector('option[value="EG 5"]')).toBeNull();
+      ea.read({ ...alt, Pers: { ...alt.Pers, Entgeltgruppe: '277' } } as IVorgabenU);
+      expect(select.value).toBe('277');
       render(null, container);
     });
 
     it('EA abgewaehlt: Feld ausgeblendet, bleibt aber im DOM und wird weiter eingesammelt', async () => {
       const { container, ea: slot } = await zeichnePanel();
       const ea = slot!;
-      const input = container.querySelector<HTMLInputElement>('#Entgeltgruppe')!;
+      const input = container.querySelector<HTMLSelectElement>('#Entgeltgruppe')!;
       const zelle = () => container.querySelector('#Entgeltgruppe')!.closest<HTMLElement>('.sp-md-6')!;
       input.value = '105';
 

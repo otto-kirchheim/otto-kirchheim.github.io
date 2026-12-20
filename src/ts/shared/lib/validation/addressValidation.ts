@@ -1,4 +1,4 @@
-import { TB_VALUES } from '@otto-kirchheim/nebengeld-shared';
+import { BUNDESLAND_CODES, TB_VALUES } from '@otto-kirchheim/nebengeld-shared';
 
 const GERMAN_ADDRESS_REGEX =
   /^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß0-9 .,'’()/-]*,\s*\d{5}\s+[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß .,'’()/-]*$/u;
@@ -8,24 +8,7 @@ const PHONE_REGEX = /^(?=.*\d)\+?[0-9][0-9 +/().-]{5,29}$/;
 const TEXT_REGEX = /^[A-Za-zÄÖÜäöüß0-9][A-Za-zÄÖÜäöüß0-9 .,'’()/-]{1,79}$/u;
 
 const DEFAULT_GERMAN_ADDRESS_SELECTORS = ['#Adress1', '#Adress2', '#ErsteTkgStAdresse'] as const;
-const VALID_BUNDESLAENDER = new Set([
-  'BW',
-  'BY',
-  'BE',
-  'BB',
-  'HB',
-  'HH',
-  'HE',
-  'MV',
-  'NI',
-  'NW',
-  'RP',
-  'SL',
-  'SN',
-  'ST',
-  'SH',
-  'TH',
-]);
+const VALID_BUNDESLAENDER = new Set<string>(BUNDESLAND_CODES);
 const VALID_TB_VALUES = new Set<string>(TB_VALUES);
 
 type ValidatableElement = HTMLInputElement | HTMLSelectElement;

@@ -1,11 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const viCompat = vi as typeof vi & {
-  hoisted: <T>(factory: () => T) => T;
-};
-
-const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock } = viCompat.hoisted(() => ({
+const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock } = vi.hoisted(() => ({
   createSnackBarMock: vi.fn(),
   setLoadingMock: vi.fn(),
   loadUserDatenMock: vi.fn(),
@@ -89,6 +85,32 @@ describe('SelectYear', () => {
     Storage.set('Monat', 2);
     selectYear(3, 2026);
     expect(Storage.get('Jahreswechsel')).toBeNull();
+  });
+
+  it.each([
+    { richtung: 'vorwaerts auf Januar', vorher: 2025, monat: 1 },
+    { richtung: 'rueckwaerts auf Dezember', vorher: 2027, monat: 12 },
+    { richtung: 'mehrere Jahre vorwaerts auf Januar', vorher: 2023, monat: 1 },
+  ])('springt beim Jahreswechsel im Formular $richtung', ({ vorher, monat }) => {
+    Storage.set('Jahr', vorher);
+    Storage.set('Monat', 6);
+    selectYear();
+    expect(Storage.get<number>('Monat')).toBe(monat);
+    expect(setMonatJahrMock).toHaveBeenCalledWith(2026, monat);
+  });
+
+  it('behaelt den gewaehlten Monat, wenn das Jahr gleich bleibt', () => {
+    Storage.set('Jahr', 2026);
+    Storage.set('Monat', 6);
+    selectYear();
+    expect(Storage.get<number>('Monat')).toBe(3);
+  });
+
+  it('laesst einen vorgegebenen Monat auch beim Jahreswechsel stehen (Login, Session)', () => {
+    Storage.set('Jahr', 2025);
+    Storage.set('Monat', 12);
+    selectYear(6, 2026);
+    expect(Storage.get<number>('Monat')).toBe(6);
   });
 
   it('ruft loadUserDaten auf wenn Benutzer eingeloggt ist', () => {

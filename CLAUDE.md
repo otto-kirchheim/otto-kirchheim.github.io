@@ -28,7 +28,7 @@
 - **Datum:** dayjs (IMMER dayjs verwenden, NIEMALS native Date-Methoden oder moment.js)
 - **PWA:** vite-plugin-pwa (Service Worker, Auto-Update)
 - **Testing:** Bun test + happy-dom
-- **Linting:** ESLint + Prettier + Husky (Pre-Commit Hooks)
+- **Linting:** `bun lint` (ESLint-Config, ESLint selbst nur noch im Editor) + `bun fmt` + Husky (Pre-Commit Hooks)
 - **PDF-Export:** client-seitig über die Formular-Vorlagen-Pipeline (`shared/lib/pdf/`, `shared/src/formular/build.ts`); `file-saver` löst nur den Browser-Download des fertigen Blobs aus
 
 ### Starten
@@ -42,8 +42,8 @@ bun run build          # Produktion Build (nach ./dist)
 bun run test           # Bun-Testlauf (sequentiell pro Datei)
 bun run test:watch     # Bun Watch-Mode
 bun run typecheck      # bun check (nativer Typchecker statt tsc)
-bun run lint           # ESLint prüfen
-bun run lint:fix       # ESLint auto-fix
+bun run lint           # bun lint prüfen (liest eslint.config.js)
+bun run lint:fix       # bun lint auto-fix
 bun run lint:css       # Stylelint prüfen (--max-warnings 0, DB-Tokens statt fester Werte, siehe stylelint.config.mjs)
 bun run lint:css:fix   # Stylelint auto-fix -- danach IMMER den Diff ansehen
 bun run coverage       # Tests mit Coverage
@@ -152,7 +152,7 @@ Ein globaler Bereich laedt ein Modul nie direkt, sondern ueber `featureRegistry.
 5. **`tabController`** für die Tab-Navigation, kein Router
 6. **`FetchRetry`** für alle API-Aufrufe (Auto-Token-Refresh, Retry-Logik)
 7. **`Storage`-Singleton** für typsicheren localStorage-Zugriff
-8. **ESLint + Prettier** mit Husky Pre-Commit Hooks
+8. **`bun lint` + `bun fmt`** mit Husky Pre-Commit Hooks
 9. **Bun test** für alle Tests, happy-dom als DOM-Environment
 10. **CustomTable** als zentrale Tabellen-UI (`Row`/`Rows`/`Column`-Datenmodell DOM-frei, Rendering seit Phase M React via `CustomTableView.tsx`)
 11. **`confirmDialog`** statt `window.confirm()` (aus `shared/ui/dialog/confirmDialog.ts`)

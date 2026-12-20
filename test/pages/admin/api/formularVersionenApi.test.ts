@@ -1,23 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
-class TestApiFehler extends Error {
-  constructor(
-    message: string,
-    readonly statusCode: number,
-  ) {
-    super(message);
-    this.name = 'ApiFehler';
+const { fetchRetryMock, getServerUrlMock, authHeaderMock, holeVorlageAlsDateiMock, TestApiFehler } = vi.hoisted(() => {
+  class TestApiFehler extends Error {
+    constructor(
+      message: string,
+      readonly statusCode: number,
+    ) {
+      super(message);
+      this.name = 'ApiFehler';
+    }
   }
-}
 
-const { fetchRetryMock, getServerUrlMock, authHeaderMock, holeVorlageAlsDateiMock } = (
-  vi as typeof vi & { hoisted: <T>(factory: () => T) => T }
-).hoisted(() => ({
-  fetchRetryMock: vi.fn(),
-  getServerUrlMock: vi.fn(),
-  authHeaderMock: vi.fn(),
-  holeVorlageAlsDateiMock: vi.fn(),
-}));
+  return {
+    fetchRetryMock: vi.fn(),
+    getServerUrlMock: vi.fn(),
+    authHeaderMock: vi.fn(),
+    holeVorlageAlsDateiMock: vi.fn(),
+    TestApiFehler,
+  };
+});
 
 vi.mock('@/shared/api/FetchRetry', () => ({
   FetchRetry: fetchRetryMock,

@@ -24,7 +24,7 @@ bun install            # freie Variante, ohne DB-Markenassets
 bun run dev:local      # Dev-Server auf http://localhost:8080
 bun run test           # Tests
 bun run typecheck      # TypeScript prüfen
-bun run lint           # ESLint
+bun run lint           # bun lint (eslint.config.js)
 bun run build          # Produktions-Build nach ./dist
 ```
 

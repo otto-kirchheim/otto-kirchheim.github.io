@@ -18,7 +18,7 @@ export default function addEaTag(modal: CustomHTMLDivElement<IDatenEA>, tableEA:
   const ewtRefSelect = modal.querySelector<HTMLSelectElement>('#ewtRefSelect');
   const dauerInput = modal.querySelector<HTMLInputElement>('#Dauer');
   const taetigkeitInput = modal.querySelector<HTMLInputElement>('#Taetigkeit');
-  const entgeltgruppeInput = modal.querySelector<HTMLInputElement>('#Entgeltgruppe');
+  const entgeltgruppeInput = modal.querySelector<HTMLSelectElement>('#Entgeltgruppe');
 
   if (!tagInput) throw new Error('Tag input not found');
   if (!dauerInput) throw new Error('Dauer input not found');

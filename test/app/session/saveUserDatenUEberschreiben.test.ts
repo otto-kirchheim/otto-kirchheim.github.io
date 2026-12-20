@@ -24,7 +24,7 @@ const {
   scheduleAutoSaveMock: vi.fn(),
 }));
 
-vi.mock('@/shared/lib/events/appEvents', () => ({ publishEvent: publishDataChangedMock }));
+vi.mock('@/shared/lib/events/appEvents', () => ({ onEvent: vi.fn(), publishEvent: publishDataChangedMock }));
 
 vi.mock('@/features/ber/model', () => ({
   getBereitschaftsZeitraumDaten: getBereitschaftsZeitraumDatenMock,
