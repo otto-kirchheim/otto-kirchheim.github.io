@@ -2,6 +2,17 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (260)
+
+### ci (Pruefung vor dem Deploy, atomarer Push)
+
+- `deploy.yml` laesst `release:check` (mit Lint, Format und Tests) auf `dev`, `main` und in Pull Requests laufen;
+  GitHub Pages nur auf `main` und nur nach gruener Pruefung. Bun-Version aus `.bun-version`.
+- `scripts/deploy.sh` veroeffentlicht `main` und `dev` mit einem `git push --atomic`; `release:deploy:*` pusht `dev`
+  nicht mehr vorab.
+- `dbSet.test.ts` wird uebersprungen, wenn die DB-Icons ohne Asset-Schluessel verschluesselt vorliegen.
+- Dependabot (bun, GitHub Actions) gegen `dev`.
+
 ## 2026-12-20 (259)
 
 ### fix (Jahreswechsel, Arbeitszeit)
