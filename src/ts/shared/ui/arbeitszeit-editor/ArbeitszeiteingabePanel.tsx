@@ -10,14 +10,16 @@ import { SchichtSection } from './SchichtSection';
 interface PanelProps {
   initialValues: IVorgabenUaZ;
   onChange?: (value: IVorgabenUaZ) => void;
+  /** Nur die Instanz der Einstellungen meldet an `arbeitszeitPanelState`; der Vorlagen-Editor darf ihn nicht ueberschreiben. */
+  fuerEinstellungen?: boolean;
 }
 
 /**
- * Editor für die Arbeitszeiten (Früh-, Spät-, Nacht- und Sonderschicht, Fahrzeit Wohnung/Arbeitsort). Meldet jeden Stand an `arbeitszeitPanelState` und optional an `onChange`.
+ * Editor für die Arbeitszeiten (Früh-, Spät-, Nacht- und Sonderschicht, Fahrzeit Wohnung/Arbeitsort). Meldet jeden Stand optional an `arbeitszeitPanelState` und `onChange`.
  *
- * @param props - `initialValues`: Anfangswerte der Arbeitszeiten; `onChange`: wird nach jeder Änderung mit dem neuen Stand gerufen.
+ * @param props - `initialValues`: Anfangswerte der Arbeitszeiten; `onChange`: wird nach jeder Änderung mit dem neuen Stand gerufen; `fuerEinstellungen`: Stand fuer `saveEinstellungen` melden.
  */
-export function ArbeitszeiteingabePanel({ initialValues, onChange }: PanelProps): JSX.Element {
+export function ArbeitszeiteingabePanel({ initialValues, onChange, fuerEinstellungen }: PanelProps): JSX.Element {
   const [aZ, setAZ] = useState<IVorgabenUaZ>(initialValues);
   const panelStateRef = useRef<IVorgabenUaZ>(initialValues);
   // Neueste `onChange`-Referenz halten, ohne den `[aZ]`-Effect bei jeder neuen Funktions-Identität neu zu feuern.
@@ -36,7 +38,7 @@ export function ArbeitszeiteingabePanel({ initialValues, onChange }: PanelProps)
   const updatePanelState = (updater: (current: IVorgabenUaZ) => IVorgabenUaZ): void => {
     const next = updater(panelStateRef.current);
     panelStateRef.current = next;
-    setArbeitszeitPanelState(next);
+    if (fuerEinstellungen) setArbeitszeitPanelState(next);
     setAZ(next);
   };
 
@@ -45,9 +47,9 @@ export function ArbeitszeiteingabePanel({ initialValues, onChange }: PanelProps)
 
   useEffect(() => {
     panelStateRef.current = aZ;
-    setArbeitszeitPanelState(aZ);
+    if (fuerEinstellungen) setArbeitszeitPanelState(aZ);
     onChangeRef.current?.(aZ);
-  }, [aZ]);
+  }, [aZ, fuerEinstellungen]);
 
   /**
    * Ersetzt die Frühschicht.
