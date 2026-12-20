@@ -31,7 +31,8 @@ export function ArbeitszeiteingabePanel({ initialValues, onChange, fuerEinstellu
   });
 
   /**
-   * Wendet eine Änderung an und aktualisiert Ref, Panel-State und React-State synchron, damit `saveEinstellungen()` den Stand auch vor dem nächsten Effect lesen kann.
+   * Wendet eine Änderung an, aktualisiert Ref, Panel-State und React-State synchron (damit `saveEinstellungen()` den Stand
+   * auch vor dem nächsten Effect lesen kann) und meldet sie an `onChange`.
    *
    * @param updater - Berechnet aus dem aktuellen Stand den neuen.
    */
@@ -40,6 +41,9 @@ export function ArbeitszeiteingabePanel({ initialValues, onChange, fuerEinstellu
     panelStateRef.current = next;
     if (fuerEinstellungen) setArbeitszeitPanelState(next);
     setAZ(next);
+    // Sofort melden, nicht erst im Effect: beim Klick auf "Speichern" übernimmt eine offene Zeitvariante, und der
+    // Speichern-Handler des Elternteils braucht den Stand noch im selben Klick.
+    onChangeRef.current?.(next);
   };
 
   // Kein Effect für `initialValues`: der `key`-Prop im Parent sorgt für einen vollständigen Remount. Ein Effect hier würde
