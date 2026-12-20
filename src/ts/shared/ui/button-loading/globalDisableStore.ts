@@ -10,15 +10,17 @@
 type Listener = () => void;
 
 let disabled = false;
+let ausnahme: string | undefined;
 const listeners = new Set<Listener>();
 
 /**
  * Liefert den globalen Sperrzustand.
  *
+ * @param id - Id des fragenden Buttons; der ausgenommene Button gilt als frei.
  * @returns `true`, wenn `[data-disabler]`-Buttons global gesperrt sind.
  */
-export function isGloballyDisabled(): boolean {
-  return disabled;
+export function isGloballyDisabled(id?: string): boolean {
+  return disabled && (id === undefined || id !== ausnahme);
 }
 
 /**
@@ -36,9 +38,11 @@ export function subscribeGlobalDisable(listener: Listener): () => void {
  * Setzt den globalen Sperrzustand und benachrichtigt die Listener; bei unveraendertem Wert passiert nichts.
  *
  * @param next - Neuer Zustand.
+ * @param ausser - Id eines Buttons, der trotz Sperre frei bleibt.
  */
-export function setGloballyDisabled(next: boolean): void {
-  if (next === disabled) return;
+export function setGloballyDisabled(next: boolean, ausser?: string): void {
+  if (next === disabled && ausser === ausnahme) return;
   disabled = next;
+  ausnahme = ausser;
   for (const listener of listeners) listener();
 }

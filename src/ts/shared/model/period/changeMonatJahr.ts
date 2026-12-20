@@ -44,9 +44,9 @@ export default function changeMonatJahr(event?: Event): void {
     return;
   } else changeMonatTableData();
 
-  buttonDisable(true);
-  const auswaehlenBtn = document.querySelector<HTMLButtonElement>('#btnAuswaehlen');
-  if (navigator.onLine && auswaehlenBtn) auswaehlenBtn.disabled = false;
+  // Ausnahme statt nachtraeglichem `disabled = false`: `DBLoadingButton` liest den globalen Zustand und
+  // sperrt "Auswählen" sonst beim naechsten Render wieder.
+  buttonDisable(true, navigator.onLine ? 'btnAuswaehlen' : undefined);
 }
 
 /**

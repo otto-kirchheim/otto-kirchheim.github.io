@@ -59,7 +59,14 @@ function renderArbeitszeiteingabePanel(VorgabenU: IVorgabenU): void {
   const aZ = isLegacyArbeitszeit(VorgabenU.Arbeitszeit)
     ? migrateArbeitszeit(VorgabenU.Arbeitszeit)
     : VorgabenU.Arbeitszeit;
-  mount(panel, createElement(ArbeitszeiteingabePanel, { key: arbeitszeitPanelRenderCount++, initialValues: aZ }));
+  mount(
+    panel,
+    createElement(ArbeitszeiteingabePanel, {
+      key: arbeitszeitPanelRenderCount++,
+      initialValues: aZ,
+      fuerEinstellungen: true,
+    }),
+  );
 }
 
 /**

@@ -9,13 +9,14 @@ import { setGloballyDisabled } from './globalDisableStore';
  * naechsten Re-Render ueberschreibt (siehe `globalDisableStore.ts`).
  *
  * @param disabled - `true` sperrt alle Buttons, `false` gibt sie frei.
+ * @param ausser - Id eines Buttons, der trotz Sperre frei bleibt.
  */
-export function setDisableButton(disabled: boolean): void {
+export function setDisableButton(disabled: boolean, ausser?: string): void {
   const buttons = document.querySelectorAll<HTMLButtonElement>('button[data-disabler]');
   buttons.forEach(btn => {
-    btn.disabled = disabled;
+    btn.disabled = disabled && btn.id !== ausser;
   });
-  setGloballyDisabled(disabled);
+  setGloballyDisabled(disabled, ausser);
 }
 
 // Legacy-Kompatibilität: default-Export für buttonDisable
