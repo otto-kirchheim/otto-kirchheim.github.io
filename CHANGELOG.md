@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (263)
+
+### fix (PDF-Vorlagen mit alten Formatnamen)
+
+- Vorlagen mit den frueheren Formatnamen (`datum`, `stunden`, …) werden beim Laden auf die Muster umgesetzt. Ohne das
+  fiel zwischen Frontend-Release und `migrate-format-muster.ts --apply` jeder PDF-Export aus.
+
 ## 2026-12-20 (262)
 
 ### feat (Jahreswechsel)

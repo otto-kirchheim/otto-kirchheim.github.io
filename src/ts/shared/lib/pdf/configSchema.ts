@@ -1,27 +1,55 @@
 import { z } from 'zod';
-import { findeFormatPlatzhalter, pruefeFormat } from '@otto-kirchheim/nebengeld-shared';
+import { alterFormatErsatz, findeFormatPlatzhalter, pruefeFormat } from '@otto-kirchheim/nebengeld-shared';
 import type { Registry, Version, ZeilenBerechnet } from '@otto-kirchheim/nebengeld-shared';
 
 // Spiegelt das Typsystem aus @otto-kirchheim/nebengeld-shared (formular/types.ts) -- die vom Server
 // gelieferte Konfiguration ist zur Laufzeit `unknown` und muss vor der Verwendung validiert werden.
 
 const ausrichtungSchema = z.enum(['links', 'rechts', 'zentriert']);
+// Bis `migrate-format-muster.ts --apply` gelaufen ist, liefert der Server noch die Formatnamen von früher (`datum`, …).
+// Sie werden beim Laden auf die Muster umgesetzt, sonst fiele in dieser Zeit jeder PDF-Export aus.
+
+/**
+ * Setzt alte Formatnamen in `{Pfad:Format}`-Platzhaltern auf die Muster um.
+ *
+ * @param text - Fester Text.
+ * @returns Text mit Mustern; alles andere bleibt unverändert.
+ */
+function mitNeuenFormaten(text: string): string {
+  return text.replace(/\{([^{}]+)\}/g, (platzhalter, inhalt: string) => {
+    const doppelpunkt = inhalt.indexOf(':');
+    if (doppelpunkt === -1) return platzhalter;
+    const muster = alterFormatErsatz(inhalt.slice(doppelpunkt + 1).trim());
+    return muster === undefined ? platzhalter : `{${inhalt.slice(0, doppelpunkt)}:${muster}}`;
+  });
+}
+
 /** Format-Muster oder `@`-Schlüsselwort; Regeln und Meldungen kommen aus `pruefeFormat` (shared). */
 const formatSchema = z
   .string()
-  .max(40)
-  .superRefine((muster, ctx) => {
-    const { fehler } = pruefeFormat(muster);
-    if (fehler) ctx.addIssue({ code: 'custom', message: fehler });
-  });
+  .transform(format => alterFormatErsatz(format) ?? format)
+  .pipe(
+    z
+      .string()
+      .max(40)
+      .superRefine((muster, ctx) => {
+        const { fehler } = pruefeFormat(muster);
+        if (fehler) ctx.addIssue({ code: 'custom', message: fehler });
+      }),
+  );
 
 /** Fester Text; jedes `{Pfad:Format}` muss ein gültiges Format tragen. */
-const feldTextSchema = z.string().superRefine((text, ctx) => {
-  for (const { format } of findeFormatPlatzhalter(text)) {
-    const { fehler } = pruefeFormat(format);
-    if (fehler) ctx.addIssue({ code: 'custom', message: `{…:${format}}: ${fehler}` });
-  }
-});
+const feldTextSchema = z
+  .string()
+  .transform(mitNeuenFormaten)
+  .pipe(
+    z.string().superRefine((text, ctx) => {
+      for (const { format } of findeFormatPlatzhalter(text)) {
+        const { fehler } = pruefeFormat(format);
+        if (fehler) ctx.addIssue({ code: 'custom', message: `{…:${format}}: ${fehler}` });
+      }
+    }),
+  );
 const opNameSchema = z.enum(['summe', 'anzahl', 'max', 'letztesDatum']);
 const zeilenOpNameSchema = z.enum(['produkt', 'summe', 'differenz', 'quotient', 'zeitdifferenz', 'zeitspanne']);
 

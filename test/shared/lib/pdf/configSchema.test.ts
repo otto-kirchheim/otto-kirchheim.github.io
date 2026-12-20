@@ -266,3 +266,51 @@ describe('parseRegistry + resolve (Integration)', () => {
     expect(() => resolve(registry, 'ez', '2024-01-01')).toThrow('Keine gültige Version für ez am 2024-01-01');
   });
 });
+
+// Bis `migrate-format-muster.ts --apply` gelaufen ist, liefert der Server noch die Formatnamen von früher.
+describe('alte Formatnamen beim Laden', () => {
+  const konfigMit = (format: string, text: string) => ({
+    seiten: [
+      { quelle: 0, bereiche: [], felder: { a: { x: 1, y: 1, size: 8, format }, b: { x: 1, y: 2, size: 8, text } } },
+    ],
+    tabellen: {
+      haupt: {
+        quelle: 'zeilen',
+        startY: 700,
+        maxZeilen: 10,
+        hoehe: 12,
+        spalten: [{ key: 'Dauer', x: 50, size: 8, format }],
+        sonderzeilen: { kopf: { zellen: [{ spaltenIndex: 0, art: 'summe', format }] } },
+      },
+    },
+  });
+
+  it('setzt sie in Feldern, Spalten, Sonderzeilen und {Pfad:Format} auf die Muster um', () => {
+    const konfig = konfigSchema.parse(
+      alsUnknownVomServer(konfigMit('stunden', 'Stand {heute:datumKurz} von {Pers.OE: oe}')),
+    );
+
+    expect(konfig.seiten[0].felder.a.format).toBe('H:mm');
+    expect(konfig.seiten[0].felder.b.text).toBe('Stand {heute:DD.MM.} von {Pers.OE:@oe}');
+    expect(konfig.tabellen.haupt.spalten[0].format).toBe('H:mm');
+    expect(konfig.tabellen.haupt.sonderzeilen?.kopf.zellen[0].format).toBe('H:mm');
+  });
+
+  it('gilt auch für die vom Server gelieferte Version', () => {
+    const json = macheRegistryJson();
+    json.ez.versionen[0].tabellen.haupt.spalten = [{ key: 'Tag', x: 50, size: 8, format: 'datum' }] as never;
+
+    const registry = parseRegistry(alsUnknownVomServer(json));
+
+    expect(registry.ez.versionen[0].tabellen.haupt.spalten[0].format).toBe('DD.MM.YYYY');
+  });
+
+  it('lässt Muster unverändert und weist Unbekanntes weiterhin ab', () => {
+    const gueltig = konfigSchema.parse(alsUnknownVomServer(konfigMit('#.##0,00 €', '{Zeit:HH:mm} {Name}')));
+    expect(gueltig.seiten[0].felder.a.format).toBe('#.##0,00 €');
+    expect(gueltig.seiten[0].felder.b.text).toBe('{Zeit:HH:mm} {Name}');
+
+    expect(() => konfigSchema.parse(konfigMit('constructor', ''))).toThrow(ZodError);
+    expect(() => konfigSchema.parse(konfigMit('H:mm', '{x:abc}'))).toThrow(ZodError);
+  });
+});
