@@ -16,7 +16,27 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import { getMonatFromBZ } from './monat';
 
 /**
- * Berechnet aus dem Modal neue Bereitschaftszeiträume und schreibt sie in Storage und Tabelle. Bei Monatswechsel wird der Folgemonat mitberechnet; bei Jahreswechsel wird er sofort per Bulk-API gespeichert (offline nur ohne Wechsel möglich).
+ * @param row - Bereitschaftszeitraum.
+ * @returns Vergleichswert aus den Feldern, die die Berechnung ändern kann.
+ */
+function zeitraumStand(row: IDatenBZ): string {
+  return `${String(row.Beginn)}|${String(row.Ende)}|${row.Pause}`;
+}
+
+/** Meldet den gescheiterten Jahreswechsel und beendet den Lade-Zustand. */
+function meldeJahreswechselFehler(): void {
+  clearLoading('btnESZ');
+  createSnackBar({
+    message: 'Bereitschaft<br/>Es ist ein Fehler beim Jahreswechsel aufgetreten',
+    status: 'error',
+    timeout: 3000,
+    fixed: true,
+  });
+}
+
+/**
+ * Berechnet aus dem Modal neue Bereitschaftszeiträume und schreibt sie in Storage und Tabelle. Bei Monatswechsel wird der Folgemonat mitberechnet; bei Jahreswechsel wird er sofort per Bulk-API gespeichert (offline nur ohne Wechsel möglich):
+ * neue Zeilen als `create`, angepasste als `update`, unveränderte gar nicht.
  * Validierungsfehler und "bereits vorhanden" zeigen eine Snackbar und brechen ohne Änderung ab.
  *
  * @param modal - Modal mit den Eingabefeldern (`#bA`/`#bAT`/`#bE`/`#bET`, Nacht-, Spät-, Sonder- und Vorgabe-Felder).
@@ -159,11 +179,8 @@ export default async function submitBereitschaftsZeiten(
   let folgeMonatData: IMonatsDaten['BZ'] | false;
   if (!currentMonatRows) throw new Error('Fehler bei Datenermittlung');
 
-  if (
-    bereitschaftsAnfang.isSame(bereitschaftsEnde, 'month') ||
-    (!bereitschaftsAnfang.isSame(bereitschaftsEnde, 'month') &&
-      bereitschaftsEnde.isSameOrBefore(dayjs([jahr, bereitschaftsEnde.month(), 1, 0, 0])))
-  ) {
+  // Bis einschließlich Monatsanfang 00:00 bleibt alles im Startmonat -- auch über den Jahreswechsel.
+  if (bereitschaftsEnde.isSameOrBefore(bereitschaftsAnfang.add(1, 'month').startOf('month'))) {
     const nachtEnde2: Dayjs = bereitschaftsEnde.isSameOrBefore(nachtEnde, 'month')
       ? nachtEnde
       : bereitschaftsEnde.hour(nachtEnde.hour()).minute(nachtEnde.minute());
@@ -279,6 +296,9 @@ export default async function submitBereitschaftsZeiten(
     if (jahr !== jahr2) {
       try {
         const { data: respondedBzRows } = await bereitschaftszeitraumApi.loadYear(jahr2);
+        const zeilenFolgemonat = respondedBzRows.filter(item => getMonatFromBZ(item) === monat2 + 1);
+        // Stand vor der Berechnung merken: `calculateBereitschaftsZeiten` passt vorhandene Zeilen direkt an.
+        const standVorher = new Map(zeilenFolgemonat.map(row => [row._id, zeitraumStand(row)]));
 
         folgeMonatData = calculateBereitschaftsZeiten(
           bereitschaftsEndeWechsel,
@@ -289,38 +309,32 @@ export default async function submitBereitschaftsZeiten(
           spaet,
           sonder,
           sonderRange,
-          respondedBzRows.filter(item => getMonatFromBZ(item) === monat2 + 1),
+          zeilenFolgemonat,
           effectiveSchichtenOverrides,
           effectiveSonder,
         );
 
-        if (!folgeMonatData) return;
+        // `false`: Der Folgemonat deckt den Zeitraum schon ab -- angelegt wird dann nur noch der Startmonat.
+        if (folgeMonatData) {
+          const create = folgeMonatData.filter(row => !row._id).map(row => ({ ...row, clientRequestId: uuidv4() }));
+          const update = folgeMonatData.filter(row => row._id && standVorher.get(row._id) !== zeitraumStand(row));
+          const bulkResult = await bereitschaftszeitraumApi.bulk({ create, update, delete: [] }, monat2 + 1, jahr2);
 
-        const createItems = folgeMonatData.map(row => ({ ...row, clientRequestId: uuidv4() }));
-        const bulkResult = await bereitschaftszeitraumApi.bulk(
-          { create: createItems, update: [], delete: [] },
-          monat2 + 1,
-          jahr2,
-        );
+          if (bulkResult.errors.length > 0) {
+            meldeJahreswechselFehler();
+            return;
+          }
 
-        if (bulkResult.errors.length > 0) {
           createSnackBar({
-            message: 'Bereitschaft<br/>Es ist ein Fehler beim Jahreswechsel aufgetreten',
-            status: 'error',
+            message: `Bereitschaft<br/>Daten für 01/${jahr2} gespeichert`,
+            status: 'success',
             timeout: 3000,
             fixed: true,
           });
-          return;
         }
-
-        createSnackBar({
-          message: `Bereitschaft<br/>Daten für 01/${jahr2} gespeichert`,
-          status: 'success',
-          timeout: 3000,
-          fixed: true,
-        });
       } catch (err: unknown) {
         console.error(err);
+        meldeJahreswechselFehler();
         return;
       }
     } else {

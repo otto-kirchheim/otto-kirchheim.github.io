@@ -26,6 +26,9 @@ import {
 import type { BereitschaftRuntimeOverrides } from '../model/bereitschaftRuntimeOverrides';
 import { BereitschaftOverridePanel } from './BereitschaftOverridePanel';
 
+/** Sperrt einen zweiten Submit, solange einer läuft -- auch aus einem neu geöffneten Dialog. */
+let absendenLaeuft = false;
+
 const HINWEIS_MANUELL = 'Wird aus der Vorgabe berechnet. Zum Ändern „Datum & Zeiten manuell anpassen" aktivieren.';
 /**
  * Tooltip-Text für Zeitfelder, die aus der Arbeitszeit einer Schicht folgen.
@@ -517,6 +520,8 @@ export default function createAddModalBereitschaftsZeit(): void {
   /**
    * Erzeugt den Submit-Handler des Formulars: prüft die Validität, legt die Zeiträume an, schließt das
    * Modal und speichert die BZ-Tabelle. Wirft `submitBereitschaftsZeiten`, bleibt das Modal offen.
+   * Ein weiterer Submit während des Anlegens wird ignoriert (beim Jahreswechsel läuft es über den Server;
+   * zwei gleichzeitige Anfragen legen dort die Zeilen doppelt an).
    *
    * @returns Asynchroner Submit-Handler.
    */
@@ -527,11 +532,20 @@ export default function createAddModalBereitschaftsZeit(): void {
       event.preventDefault();
       const table = document.querySelector<CustomHTMLTableElement<IDatenBZ>>('#tableBZ');
       if (!table) throw new Error('tableBZ nicht gefunden');
-      // `submitBereitschaftsZeiten` kann werfen (fehlende Inputs/Jahreswechsel-Inkonsistenz); das await
-      // verhindert, dass sich das Modal dann trotzdem schließt.
-      await submitBereitschaftsZeiten(modal, table);
-      schliesseModal();
-      persistBereitschaftsZeitraumTableData(table.instance);
+      if (absendenLaeuft) return;
+      absendenLaeuft = true;
+      const knopf = event.nativeEvent.submitter as HTMLButtonElement | null;
+      if (knopf) knopf.disabled = true;
+      try {
+        // `submitBereitschaftsZeiten` kann werfen (fehlende Inputs/Jahreswechsel-Inkonsistenz); das await
+        // verhindert, dass sich das Modal dann trotzdem schließt.
+        await submitBereitschaftsZeiten(modal, table);
+        schliesseModal();
+        persistBereitschaftsZeitraumTableData(table.instance);
+      } finally {
+        absendenLaeuft = false;
+        if (knopf) knopf.disabled = false;
+      }
     };
   }
 }
