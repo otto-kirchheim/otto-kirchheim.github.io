@@ -11,8 +11,10 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 - Der Vorlagen-Editor (Admin) ueberschrieb den Arbeitszeit-Stand der Einstellungen; das naechste Speichern schrieb dann
   die Vorlagen-Werte ins eigene Profil. Nur die Instanz der Einstellungen meldet noch (`fuerEinstellungen`).
 - Arbeitszeit: Zeitaenderungen gingen ohne Klick auf den Haken verloren. Die Zeitzeile uebernimmt jetzt beim Verlassen,
-  mit Enter und mit "Fertig"; "Verwerfen" nimmt zurueck. Felder mit Beschriftung, ohne Umbruch. "Neue Zeitvariante" hat
-  beschriftete Knoepfe.
+  mit Enter und mit "Fertig"; "Verwerfen" nimmt zurueck. Felder mit Beschriftung, ohne Umbruch.
+- Arbeitszeit: "Neue Zeitvariante" ging ohne "Uebernehmen" verloren. Sind Tage gewaehlt und die Zeiten geaendert, gilt
+  sie jetzt beim Klick ausserhalb (auch "Speichern"), mit Enter und mit "Fertig"; "Verwerfen" schliesst ohne Uebernahme.
+  Gleiche Felder wie in der Zeitzeile (`ZeitFelder`, `NeueZeitvariante`).
 
 ### feat (Jahr, VorgabenGeld)
 

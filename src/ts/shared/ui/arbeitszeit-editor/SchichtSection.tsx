@@ -1,24 +1,12 @@
 import { type JSX, useRef, useState } from 'react';
 
 import { DBButton, DBHeadingH5, DBInfotext, DBStack, DBTag, DBTooltip } from '@db-ux/react-core-components';
-import { DbFeld } from '@/shared/ui/form/DbFeld';
-import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import type { IPerWeekdaySchicht, SchichtBase } from '@/types';
-import { groupBySchedule, isOvernightSchicht } from '@/shared/lib/schicht/resolveSchichtDay';
+import { DAY_LABELS, gleicheZeiten, groupBySchedule, isOvernightSchicht } from '@/shared/lib/schicht/resolveSchichtDay';
+import { NeueZeitvariante } from './NeueZeitvariante';
+import { ZeitFelder } from './ZeitFelder';
 
-const DAY_LABELS = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] as const;
 const DEFAULT_REGELARBEITSTAGE = [1, 2, 3, 4, 5];
-
-/**
- * Vergleicht Beginn, Ende und Pause zweier Zeitangaben.
- *
- * @param a - Erste Zeitangabe.
- * @param b - Zweite Zeitangabe.
- * @returns `true`, wenn alle drei Werte gleich sind.
- */
-function gleicheZeiten(a: SchichtBase, b: SchichtBase): boolean {
-  return a.beginn === b.beginn && a.ende === b.ende && a.pause === b.pause;
-}
 
 /**
  * Editor einer Schicht je Wochentag: Regelarbeitstage, Zeitgruppen (Standard und Abweichungen) und Anlegen neuer Zeitvarianten. Ist auch im `SchichtOverrideEditor` im Einsatz.
@@ -38,8 +26,6 @@ export function SchichtSection({
   const groups = groupBySchedule(schicht);
 
   const [addingOverride, setAddingOverride] = useState(false);
-  const [newDays, setNewDays] = useState<number[]>([]);
-  const [newConfig, setNewConfig] = useState<SchichtBase>(schicht.default);
 
   /**
    * Schaltet einen Regelarbeitstag um. Entspricht das Ergebnis Mo-Fr, wird `regelarbeitstage` als Standard weggelassen.
@@ -110,25 +96,24 @@ export function SchichtSection({
   };
 
   /**
-   * Speichert die Zeitvariante aus dem Anlege-Formular für die gewählten Tage (nur abweichende Felder) und setzt das Formular zurück. Ohne gewählte Tage passiert nichts.
+   * Speichert eine neue Zeitvariante für die gewählten Tage (je Tag nur die vom Standard abweichenden Felder).
+   *
+   * @param days - Gewählte Wochentage.
+   * @param config - Zeiten der Variante.
    */
-  const saveNewOverride = (): void => {
-    if (newDays.length === 0) return;
+  const saveNewOverride = (days: number[], config: SchichtBase): void => {
     const newOverrides = { ...(schicht.overrides ?? {}) } as Record<number, Partial<SchichtBase>>;
-    for (const day of newDays) {
+    for (const day of days) {
       const override: Partial<SchichtBase> = {};
-      if (newConfig.beginn !== schicht.default.beginn) override.beginn = newConfig.beginn;
-      if (newConfig.ende !== schicht.default.ende) override.ende = newConfig.ende;
-      if (newConfig.pause !== schicht.default.pause) override.pause = newConfig.pause;
+      if (config.beginn !== schicht.default.beginn) override.beginn = config.beginn;
+      if (config.ende !== schicht.default.ende) override.ende = config.ende;
+      if (config.pause !== schicht.default.pause) override.pause = config.pause;
       if (Object.keys(override).length > 0) newOverrides[day] = override;
     }
     onChange({
       ...schicht,
       overrides: Object.keys(newOverrides).length > 0 ? (newOverrides as IPerWeekdaySchicht['overrides']) : undefined,
     });
-    setAddingOverride(false);
-    setNewDays([]);
-    setNewConfig(schicht.default);
   };
 
   /**
@@ -171,98 +156,15 @@ export function SchichtSection({
           ))}
         </div>
         {addingOverride ? (
-          <Gruppe titel="Neue Zeitvariante">
-            <DBStack gap="x-small">
-              <DBStack direction="row" gap="2x-small">
-                {regelarbeitstage.map(day => (
-                  <DBButton
-                    key={day}
-                    type="button"
-                    variant={newDays.includes(day) ? 'brand' : 'outlined'}
-                    size="small"
-                    style={{ minWidth: '2.5rem' }}
-                    onClick={() =>
-                      setNewDays(prev => (prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]))
-                    }
-                  >
-                    {DAY_LABELS[day]}
-                  </DBButton>
-                ))}
-              </DBStack>
-              <DBStack direction="row" alignment="center" gap="x-small" wrap>
-                <DbFeld
-                  type="time"
-                  beschriftung="Beginn"
-                  dicht
-                  huelleStyle={{ width: '7rem' }}
-                  value={newConfig.beginn}
-                  onChange={e => setNewConfig(prev => ({ ...prev, beginn: e.target.value }))}
-                />
-                <span>–</span>
-                <DbFeld
-                  type="time"
-                  beschriftung="Ende"
-                  dicht
-                  huelleStyle={{ width: '7rem' }}
-                  value={newConfig.ende}
-                  onChange={e => setNewConfig(prev => ({ ...prev, ende: e.target.value }))}
-                />
-                {isOvernightSchicht(newConfig) && (
-                  <DBTag semantic="neutral" emphasis="strong" style={{ fontSize: '0.65rem' }}>
-                    +1 Tag
-                  </DBTag>
-                )}
-                <DBStack direction="row" alignment="center" gap="2x-small">
-                  <DbFeld
-                    type="number"
-                    beschriftung="Pause in Minuten"
-                    dicht
-                    feldKlasse="feld-zentriert"
-                    huelleStyle={{ width: '4rem' }}
-                    value={newConfig.pause}
-                    min={0}
-                    step={5}
-                    onChange={e => setNewConfig(prev => ({ ...prev, pause: Number(e.target.value) }))}
-                  />
-                  <DBInfotext showIcon={false}>min</DBInfotext>
-                </DBStack>
-              </DBStack>
-              <DBStack direction="row" justifyContent="end" gap="x-small">
-                <DBButton
-                  type="button"
-                  variant="outlined"
-                  size="small"
-                  onClick={() => {
-                    setAddingOverride(false);
-                    setNewDays([]);
-                  }}
-                >
-                  Abbrechen
-                </DBButton>
-                <DBButton
-                  type="button"
-                  variant="brand"
-                  size="small"
-                  onClick={saveNewOverride}
-                  disabled={newDays.length === 0}
-                >
-                  Übernehmen
-                </DBButton>
-              </DBStack>
-            </DBStack>
-          </Gruppe>
+          <NeueZeitvariante
+            regelarbeitstage={regelarbeitstage}
+            defaultConfig={schicht.default}
+            onSpeichern={saveNewOverride}
+            onSchliessen={() => setAddingOverride(false)}
+          />
         ) : (
           <DBStack alignment="start">
-            <DBButton
-              type="button"
-              variant="outlined"
-              size="small"
-              icon="plus"
-              onClick={() => {
-                setAddingOverride(true);
-                setNewConfig(schicht.default);
-              }}
-            >
+            <DBButton type="button" variant="outlined" size="small" icon="plus" onClick={() => setAddingOverride(true)}>
               Zeitvariante
             </DBButton>
           </DBStack>
@@ -374,39 +276,7 @@ function ScheduleGroupRow({
               </DBTag>
             )}
           </DBStack>
-          {/* Kein Umbruch: auf schmalen Geraeten schrumpfen die Felder. */}
-          <DBStack direction="row" alignment="end" justifyContent="center" gap="2x-small">
-            <DbFeld
-              type="time"
-              beschriftung="Beginn"
-              beschriftungZeigen
-              dicht
-              huelleStyle={{ flex: '0 1 7rem', minWidth: 0 }}
-              value={local.beginn}
-              onChange={e => setLocal(prev => ({ ...prev, beginn: e.target.value }))}
-            />
-            <DbFeld
-              type="time"
-              beschriftung="Ende"
-              beschriftungZeigen
-              dicht
-              huelleStyle={{ flex: '0 1 7rem', minWidth: 0 }}
-              value={local.ende}
-              onChange={e => setLocal(prev => ({ ...prev, ende: e.target.value }))}
-            />
-            <DbFeld
-              type="number"
-              beschriftung="Pause (min)"
-              beschriftungZeigen
-              dicht
-              feldKlasse="feld-zentriert"
-              huelleStyle={{ flex: '0 1 6rem', minWidth: 0 }}
-              value={local.pause}
-              min={0}
-              step={5}
-              onChange={e => setLocal(prev => ({ ...prev, pause: Number(e.target.value) }))}
-            />
-          </DBStack>
+          <ZeitFelder value={local} onChange={teil => setLocal(prev => ({ ...prev, ...teil }))} />
           <DBStack direction="row" justifyContent="center" gap="x-small">
             <DBButton
               type="button"
