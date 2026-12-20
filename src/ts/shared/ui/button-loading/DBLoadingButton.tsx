@@ -35,7 +35,7 @@ const DBLoadingButton: FC<TDBLoadingButton> = ({
   ...rest
 }) => {
   const loading = useButtonLoading(id);
-  const globalDisabled = useGlobalDisabled();
+  const globalDisabled = useGlobalDisabled(id);
 
   return (
     <DBButton

@@ -2,6 +2,24 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-20 (258)
+
+### fix (Jahreswechsel, Arbeitszeit)
+
+- Jahreswechsel ging nicht: "Auswählen" wurde mit den uebrigen Knoepfen gesperrt (`DBLoadingButton` setzte das native
+  `disabled = false` beim naechsten Render zurueck). `buttonDisable(true, id)` nimmt jetzt einen Knopf aus.
+- Der Vorlagen-Editor (Admin) ueberschrieb den Arbeitszeit-Stand der Einstellungen; das naechste Speichern schrieb dann
+  die Vorlagen-Werte ins eigene Profil. Nur die Instanz der Einstellungen meldet noch (`fuerEinstellungen`).
+- Arbeitszeit: Zeitaenderungen gingen ohne Klick auf den Haken verloren. Die Zeitzeile uebernimmt jetzt beim Verlassen,
+  mit Enter und mit "Fertig"; "Verwerfen" nimmt zurueck. Felder mit Beschriftung, ohne Umbruch. "Neue Zeitvariante" hat
+  beschriftete Knoepfe.
+
+### feat (Jahr, VorgabenGeld)
+
+- Einstellungen: Jahr mit Plus/Minus waehlbar; geladen wird weiter erst mit "Auswählen".
+- Admin → VorgabenGeld: "Jahr anlegen" uebernimmt den letzten Stand des Vorjahres in den Januar; ein vorhandenes Jahr
+  wird nur gewaehlt.
+
 ## 2026-12-15 (257)
 
 ### feat (Formular-Editor: Name unter der Unterschrift)

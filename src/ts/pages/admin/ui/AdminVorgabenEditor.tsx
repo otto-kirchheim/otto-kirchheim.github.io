@@ -127,7 +127,9 @@ export function AdminVorgabenEditor() {
   }, [selectedYear]);
 
   /**
-   * Legt nach Abfrage ein neues Jahr (ab 2020) mit einem leeren Januar-Eintrag im Formular an; gespeichert wird erst per Speichern.
+   * Legt nach Abfrage ein neues Jahr (ab 2020) im Formular an; der Januar-Eintrag uebernimmt den letzten Stand des juengsten
+   * frueheren Jahres (alle Monatseintraege zusammengefuehrt, wie `findByYear` im Backend). Ein vorhandenes Jahr wird nur
+   * gewaehlt. Gespeichert wird erst per Speichern.
    */
   async function handleCreateYear() {
     const input = window.prompt('Neues Jahr fuer Vorgaben:', `${dayjs().year()}`);
@@ -137,8 +139,14 @@ export function AdminVorgabenEditor() {
       createSnackBar({ message: 'Ungueltiges Jahr', status: 'error', timeout: 2500 });
       return;
     }
+    if (entries.some(v => v._id === year)) {
+      await handleSelectYear(year);
+      return;
+    }
+    const vorjahr = sortedYears.find(v => v._id < year);
+    const letzterStand = Object.assign({}, ...toFormEntries(vorjahr?.Vorgaben).map(entry => entry.value));
     setSelectedYear(year);
-    setMonthEntries([{ key: 1, value: {} }]);
+    setMonthEntries([{ key: 1, value: letzterStand }]);
   }
 
   /**

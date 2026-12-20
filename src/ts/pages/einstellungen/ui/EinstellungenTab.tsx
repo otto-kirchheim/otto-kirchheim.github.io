@@ -69,6 +69,20 @@ function FeatureAbschnitt({ section, versteckt }: { section: IEinstellungenSecti
 }
 
 /**
+ * Zaehlt `#Jahr` um eins hoch oder runter (`min`/`max` des Felds gelten) und loest dasselbe `change` aus wie eine Eingabe;
+ * geladen wird erst per "Auswählen".
+ *
+ * @param richtung - `1` naechstes Jahr, `-1` Vorjahr.
+ */
+function jahrSchritt(richtung: 1 | -1): void {
+  const input = document.querySelector<HTMLInputElement>('#Jahr');
+  if (!input) return;
+  if (richtung > 0) input.stepUp();
+  else input.stepDown();
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+/**
  * Einstellungen-Tab (Toolbar, Jahr-Formular, Accordion), gemountet in die `#Einstellungen`-Tab-Pane.
  *
  * Rein praesentational: die Verkabelung (`Einstellungen/index.ts`, `saveEinstellungen.ts`,
@@ -233,21 +247,29 @@ export default function EinstellungenTab() {
       <DBStack direction="column" alignment="center" justifyContent="center" gap="medium">
         <form id="formSelectMonatJahr">
           <DBStack direction="row" alignment="end" gap="medium" className="knopfreihe-gleich">
-            <DBInput
-              id="Jahr"
-              label="Jahr"
-              showLabel
-              variant="floating"
-              icon="calendar"
-              type="number"
-              placeholder="2026"
-              min={2021}
-              max={2030}
-              required
-              invalidMessage="Bitte ein Jahr zwischen 2021 und 2030 angeben."
-            >
-              <DBTooltip placement="top">Achtung: Vor Jahreswechsel Speichern!!</DBTooltip>
-            </DBInput>
+            <DBStack direction="row" alignment="center" gap="2x-small">
+              <DBButton type="button" variant="outlined" icon="minus" noText onClick={() => jahrSchritt(-1)}>
+                <DBTooltip placement="top">Jahr zurück</DBTooltip>
+              </DBButton>
+              <DBInput
+                id="Jahr"
+                label="Jahr"
+                showLabel
+                variant="floating"
+                icon="calendar"
+                type="number"
+                placeholder="2026"
+                min={2021}
+                max={2030}
+                required
+                invalidMessage="Bitte ein Jahr zwischen 2021 und 2030 angeben."
+              >
+                <DBTooltip placement="top">Achtung: Vor Jahreswechsel Speichern!!</DBTooltip>
+              </DBInput>
+              <DBButton type="button" variant="outlined" icon="plus" noText onClick={() => jahrSchritt(1)}>
+                <DBTooltip placement="top">Jahr vor</DBTooltip>
+              </DBButton>
+            </DBStack>
 
             <DBLoadingButton variant="brand" type="submit" id="btnAuswaehlen" name="Auswählen" data-disabler>
               Auswählen

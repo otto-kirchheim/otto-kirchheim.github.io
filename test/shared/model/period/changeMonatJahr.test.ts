@@ -143,7 +143,7 @@ describe('changeMonatJahr', () => {
     expect(nFilter).toHaveBeenCalledTimes(1);
   });
 
-  it('blockiert Button und aktiviert Auswaehlen-Button wenn Jahr sich ändert (online)', () => {
+  it('sperrt die Buttons ausser "Auswaehlen" wenn das Jahr sich ändert (online)', () => {
     createInputs(3, 2025);
     storageCompareMock.mockReturnValue(false);
 
@@ -152,18 +152,12 @@ describe('changeMonatJahr', () => {
     createTableWithFilter('tableE');
     createTableWithFilter('tableN');
 
-    const btn = document.createElement('button');
-    btn.id = 'btnAuswaehlen';
-    btn.disabled = true;
-    document.body.appendChild(btn);
-
     changeMonatJahr();
 
-    expect(buttonDisableMock).toHaveBeenCalledWith(true);
-    expect(btn.disabled).toBe(false);
+    expect(buttonDisableMock).toHaveBeenCalledWith(true, 'btnAuswaehlen');
   });
 
-  it('aktiviert Auswaehlen-Button nicht wenn offline und Jahr sich ändert', () => {
+  it('sperrt auch "Auswaehlen" wenn offline und Jahr sich ändert', () => {
     createInputs(3, 2025);
     storageCompareMock.mockReturnValue(false);
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
@@ -173,14 +167,9 @@ describe('changeMonatJahr', () => {
     createTableWithFilter('tableE');
     createTableWithFilter('tableN');
 
-    const btn = document.createElement('button');
-    btn.id = 'btnAuswaehlen';
-    btn.disabled = true;
-    document.body.appendChild(btn);
-
     changeMonatJahr();
 
-    expect(btn.disabled).toBe(true);
+    expect(buttonDisableMock).toHaveBeenCalledWith(true, undefined);
   });
 
   it('filtert Tabellen ohne übergebenen Monat wenn Jahr sich ändert', () => {
