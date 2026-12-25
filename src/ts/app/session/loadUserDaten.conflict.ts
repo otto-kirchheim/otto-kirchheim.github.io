@@ -3,7 +3,8 @@ import type { CustomHTMLTableElement, UserDatenServer } from '@/types';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
 import { resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import dayjs from 'dayjs';
-import { normalizeRows, rowDiffersFromServer, rowMatchesMonth } from './loadUserDaten.helpers';
+import { normalizeRows, rowDiffersFromServer, rowMatchesMonth, serverHatZeileGeaendert } from './loadUserDaten.helpers';
+import { HINWEIS_SERVER_GEAENDERT } from '@/shared/ui/custom-table/tableReducer';
 import type { UnterschiedNachMonat } from './loadUserDaten.sync';
 
 /**
@@ -60,6 +61,7 @@ function buildZaehlText(unterschied: UnterschiedNachMonat): string {
   const abweichend = [
     unterschied.nurLokal > 0 ? `<strong>${unterschied.nurLokal}</strong> nur lokal` : '',
     unterschied.nurServer > 0 ? `<strong>${unterschied.nurServer}</strong> nur auf dem Server` : '',
+    unterschied.geaendert > 0 ? `<strong>${unterschied.geaendert}</strong> auf dem Server geändert` : '',
   ].filter(Boolean);
   const zusatz = abweichend.length > 0 ? ` – davon ${abweichend.join(', ')}` : '';
   return `${eintraege(unterschied.lokal)} lokal, ${eintraege(unterschied.server)} auf dem Server${zusatz}`;
@@ -152,6 +154,31 @@ export function markRowsForAutosave(
 }
 
 /**
+ * Beschriftet lokal geänderte oder gelöschte Zeilen, die der Server seit ihrem Basisstand geändert hat
+ * ("Auf dem Server geändert"), damit sie im Modus "Vergleichen" erkennbar sind. Ohne Tabelle im DOM passiert nichts.
+ *
+ * @param selector - CSS-Selektor der Tabelle.
+ * @param serverRows - Serverbestand der Ressource.
+ */
+export function markServerChangedRows(selector: string, serverRows: CustomTableTypes[]): void {
+  const table = document.querySelector<CustomHTMLTableElement>(selector);
+  if (!table?.instance?.rows) return;
+
+  const serverById = new Map(
+    serverRows.filter(row => typeof row._id === 'string').map(row => [row._id as string, row] as const),
+  );
+  table.instance.rows.setHinweise(row => {
+    const serverRow = row._id ? serverById.get(row._id) : undefined;
+    if (!serverRow) return null;
+    const lokal = { ...row.cells, __localState: row._state === 'error' ? row._errorState : row._state };
+    return serverHatZeileGeaendert({ ...lokal, __updatedAt: row._updatedAt }, serverRow)
+      ? HINWEIS_SERVER_GEAENDERT
+      : null;
+  });
+  table.instance.drawRows();
+}
+
+/**
  * Gleicht die Tabelle mit dem Serverbestand ab (`reconcileDeletedRows`) und zeichnet sie bei Änderungen neu.
  *
  * @typeParam T - Zeilentyp der Ressource.
@@ -219,5 +246,6 @@ export function applyConflictToTables(
     if (reihenfolge === 'markieren-zuerst') markRowsForAutosave(selector, storageKey, months, serverRows);
     reconcileRowsAsDeleted(selector, storageKey, serverRows, months);
     if (reihenfolge === 'abgleichen-zuerst') markRowsForAutosave(selector, storageKey, months, serverRows);
+    markServerChangedRows(selector, serverRows);
   }
 }

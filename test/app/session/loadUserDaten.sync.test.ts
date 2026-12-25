@@ -328,3 +328,158 @@ describe('syncLoadedYearResources – zeilenweiser Abgleich', () => {
     expect(rows.find(row => row.bz === 'neu')).toMatchObject({ _id: 'bz2', __localState: 'unchanged' });
   });
 });
+
+describe('syncLoadedYearResources – Basisstand (__updatedAt) erkennt serverseitige Aenderungen', () => {
+  const T1 = '2026-12-01T10:00:00.000Z';
+  const T2 = '2026-12-02T10:00:00.000Z';
+  const baseServerTimestamps = {
+    VorgabenU: '2020-01-01T00:00:00.000Z',
+    dataBZ: '2020-01-01T00:00:00.000Z',
+    dataBE: '2020-01-01T00:00:00.000Z',
+    dataE: '2020-01-01T00:00:00.000Z',
+    dataN: '2020-01-01T00:00:00.000Z',
+  } as never;
+  const leereRessourcen = { BE: [], EWT: [], N: [], EA: [] } as never;
+
+  beforeEach(() => {
+    Storage.clear();
+    getMonatFromBZMock.mockReturnValue(4);
+    getMonatFromBEMock.mockReturnValue(4);
+    getMonatFromEWTMock.mockReturnValue(4);
+    getMonatFromNMock.mockReturnValue(4);
+  });
+
+  const sync = (local: unknown[], server: unknown[]) => {
+    Storage.setWithTimestamp('dataBZ', local, Date.now() + 1_000_000);
+    return syncLoadedYearResources({
+      vorgabenU,
+      resources: { BZ: server, ...(leereRessourcen as object) } as never,
+      serverTimestamps: baseServerTimestamps,
+    });
+  };
+
+  it('meldet eine lokal geaenderte Zeile, die der Server inzwischen anders hat, als Konflikt (geaendert)', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'lokal', __localState: 'modified', __updatedAt: T1 }],
+      [{ _id: 'bz1', bz: 'anderes-geraet', __updatedAt: T2 }],
+    );
+    expect(result.vorhanden).toHaveLength(1);
+    expect(result.vorhanden[0]).toMatchObject({ monat: 4, nurLokal: 0, nurServer: 0, geaendert: 1 });
+    expect(Object.keys(result.dataServer)).toContain('BZ');
+  });
+
+  it('meldet eine lokal geloeschte Zeile, die der Server inzwischen anders hat, als Konflikt', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'alt', __localState: 'deleted', __updatedAt: T1 }],
+      [{ _id: 'bz1', bz: 'geaendert', __updatedAt: T2 }],
+    );
+    expect(result.vorhanden).toHaveLength(1);
+    expect(result.vorhanden[0]).toMatchObject({ geaendert: 1 });
+  });
+
+  it('meldet keinen Konflikt, wenn der Server denselben Stand hat wie der Basisstand', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'lokal', __localState: 'modified', __updatedAt: T1 }],
+      [{ _id: 'bz1', bz: 'alt', __updatedAt: T1 }],
+    );
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('meldet keinen Konflikt, wenn der Server neuer ist, aber denselben Inhalt hat (verlorene Antwort)', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'gleich', __localState: 'modified', __updatedAt: T1 }],
+      [{ _id: 'bz1', bz: 'gleich', __updatedAt: T2 }],
+    );
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('meldet bei Altbestand ohne Basisstand keinen Konflikt (kein Vergleich gegen die Geraeteuhr)', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'lokal', __localState: 'modified' }],
+      [{ _id: 'bz1', bz: 'anderes-geraet', __updatedAt: T2 }],
+    );
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('vergleicht Zeitpunkte, nicht Zeichenketten (gleicher Zeitpunkt, andere Schreibweise)', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'lokal', __localState: 'modified', __updatedAt: '2026-12-01T10:00:00.000Z' }],
+      [{ _id: 'bz1', bz: 'alt', __updatedAt: '2026-12-01T10:00:00Z' }],
+    );
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('traegt den Basisstand fuer unveraenderte Zeilen nach, deren Inhalt dem Server entspricht', () => {
+    // Zeile 2 ist lokal geaendert (erzwingt den Abgleichpfad), Zeile 1 stammt aus Altbestand ohne Basisstand.
+    const result = sync(
+      [
+        { _id: 'bz1', bz: 'a', __localState: 'unchanged' },
+        { _id: 'bz2', bz: 'lokal', __localState: 'modified', __updatedAt: T1 },
+      ],
+      [
+        { _id: 'bz1', bz: 'a', __updatedAt: T1 },
+        { _id: 'bz2', bz: 'alt', __updatedAt: T1 },
+      ],
+    );
+    const rows = result.rows.BZ as unknown as { _id: string; __updatedAt?: string }[];
+    expect(rows.find(row => row._id === 'bz1')?.__updatedAt).toBe(T1);
+  });
+
+  it('erkennt eine Fehlerzeile (Ursprung modified) mit serverseitiger Aenderung als Konflikt', () => {
+    const result = sync(
+      [{ _id: 'bz1', bz: 'lokal', __errorMessage: 'abgelehnt', __errorState: 'modified', __updatedAt: T1 }],
+      [{ _id: 'bz1', bz: 'anderes-geraet', __updatedAt: T2 }],
+    );
+    expect(result.vorhanden).toHaveLength(1);
+    expect(result.vorhanden[0]).toMatchObject({ geaendert: 1 });
+  });
+
+  it('heilt eine veraltete unveraenderte Zeile, auch wenn die Zeitstempel gleich sind (anderes Geraet, danach eigener Save)', () => {
+    // bz2 ist lokal geaendert (erzwingt den Abgleichpfad); bz1 hat ein anderes Geraet inzwischen geaendert, danach hat
+    // dieses Geraet bz2 gespeichert -> lokaler und Server-Zeitstempel stimmen ueberein, "Server neuer" gilt nicht.
+    const result = sync(
+      [
+        { _id: 'bz1', bz: 'alt', __localState: 'unchanged', __updatedAt: T1 },
+        { _id: 'bz2', bz: 'lokal', __localState: 'modified', __updatedAt: T1 },
+      ],
+      [
+        { _id: 'bz1', bz: 'neu-vom-anderen-geraet', __updatedAt: T2 },
+        { _id: 'bz2', bz: 'alt', __updatedAt: T1 },
+      ],
+    );
+    const rows = result.rows.BZ as unknown as { _id: string; bz: string; __updatedAt?: string }[];
+    expect(rows.find(row => row._id === 'bz1')).toMatchObject({ bz: 'neu-vom-anderen-geraet', __updatedAt: T2 });
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('erneuert einen veralteten Basisstand bei inhaltsgleicher, unveraenderter Zeile', () => {
+    const result = sync(
+      [
+        { _id: 'bz1', bz: 'a', __localState: 'unchanged', __updatedAt: T1 },
+        { _id: 'bz2', bz: 'lokal', __localState: 'modified', __updatedAt: T1 },
+      ],
+      [
+        { _id: 'bz1', bz: 'a', __updatedAt: T2 },
+        { _id: 'bz2', bz: 'alt', __updatedAt: T1 },
+      ],
+    );
+    const rows = result.rows.BZ as unknown as { _id: string; __updatedAt?: string }[];
+    expect(rows.find(row => row._id === 'bz1')?.__updatedAt).toBe(T2);
+  });
+
+  it('uebernimmt eine geaenderte Zeile als gespeichert, wenn der Server schon denselben Inhalt hat', () => {
+    const result = sync(
+      [
+        { _id: 'bz1', bz: 'gleich', __localState: 'modified', __updatedAt: T1 },
+        { _id: 'bz2', bz: 'lokal', __localState: 'modified', __updatedAt: T1 },
+      ],
+      [
+        { _id: 'bz1', bz: 'gleich', __updatedAt: T2 },
+        { _id: 'bz2', bz: 'alt', __updatedAt: T1 },
+      ],
+    );
+    const rows = result.rows.BZ as unknown as { _id: string; __localState?: string; __updatedAt?: string }[];
+    expect(rows.find(row => row._id === 'bz1')).toMatchObject({ __localState: 'unchanged', __updatedAt: T2 });
+    expect(rows.find(row => row._id === 'bz2')?.__localState).toBe('modified');
+  });
+});

@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
-import { escapeHtml, markErrorRows, markFetchErrorRows, showErrorDialog } from '@/shared/lib/autosave/errorHandling';
+import {
+  escapeHtml,
+  markErrorRows,
+  mitLoesungshinweis,
+  markFetchErrorRows,
+  showErrorDialog,
+} from '@/shared/lib/autosave/errorHandling';
 import type { CustomTable, CustomTableTypes, Row } from '@/shared/ui/custom-table/CustomTable';
 import type { BulkErrorEntry } from '@/shared/api/apiService';
 import type { RowErrorMatch } from '@/shared/lib/autosave/savePipeline';
@@ -32,6 +38,27 @@ describe('errorHandling', () => {
 
     it('handles empty string', () => {
       expect(escapeHtml('')).toBe('');
+    });
+  });
+
+  describe('mitLoesungshinweis', () => {
+    it('haengt je Fehlerklasse einen Vorschlag an', () => {
+      const overlap = mitLoesungshinweis({ operation: 'create', message: 'Überschneidung.', code: 'OVERLAP' });
+      expect(overlap.message).toStartWith('Überschneidung. ');
+      expect(overlap.message).toContain('überschneidenden Eintrag');
+      expect(mitLoesungshinweis({ operation: 'update', message: 'weg', code: 'NOT_FOUND' }).message).toContain(
+        'neu anlegen',
+      );
+      expect(mitLoesungshinweis({ operation: 'create', message: 'dop', code: 'DUPLICATE' }).message).toContain(
+        'vorhandenen Eintrag',
+      );
+    });
+
+    it('laesst Fehler ohne code oder mit UNKNOWN/BUSINESS_RULE unveraendert', () => {
+      const ohne = { operation: 'create', message: 'x' } as const;
+      expect(mitLoesungshinweis(ohne)).toBe(ohne);
+      const regel = { operation: 'create', message: 'y', code: 'BUSINESS_RULE' } as const;
+      expect(mitLoesungshinweis(regel)).toBe(regel);
     });
   });
 

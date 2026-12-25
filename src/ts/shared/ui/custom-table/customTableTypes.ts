@@ -195,6 +195,12 @@ export interface RowRecord<T extends CustomTableTypes> {
   _stateBeforeDelete?: RowState;
   /** Flüchtige Beschriftung im Abgleich-Modus ("Lokal – bleibt" / "Server – wird gelöscht"); nicht gespeichert. */
   _hinweis?: string;
+  /**
+   * `updatedAt` des Serverdokuments, auf dem diese Zeile aufbaut (Basisstand). Bleibt beim lokalen Bearbeiten
+   * stehen und erlaubt beim Laden zu erkennen, dass der Server die Zeile inzwischen geaendert hat.
+   * Gespeichert als `__updatedAt`; fehlt bei lokal neuen Zeilen und bei Altbestand.
+   */
+  _updatedAt?: string;
 }
 
 export interface ColumnRecord<T extends CustomTableTypes> {
@@ -257,6 +263,8 @@ export type TableAction<T extends CustomTableTypes> =
       /** `getRowKey()` der Zeilen, die sich seit dem Senden geändert haben: bleiben `modified`. */
       editedRowKeys?: ReadonlySet<string>;
     }
+  | { type: 'SET_HINWEISE'; transform: (row: RowRecord<T>) => string | null } // Rows.setHinweise()
+  | { type: 'SET_BASELINES'; updatedAtById: ReadonlyMap<string, string> } // Rows.setBaselines()
   | { type: 'SYNC_CELLS_SILENTLY'; transform: (row: RowRecord<T>) => T | null } // Rows.syncCellsSilently()
   | { type: 'PATCH_CELLS_AS_MODIFIED'; transform: (row: RowRecord<T>) => T | null } // Rows.patchCellsAsModified()
   | { type: 'MARK_DIRTY_BY_MATCH'; matcher: (cells: T) => boolean } // Rows.markRowsDirtyByMatch()

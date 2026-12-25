@@ -35,12 +35,19 @@ export default function mergeVisibleResourceRows<T extends CustomTableTypes>(
    * Wandelt eine Zeile in den Storage-Datensatz um (Zellen plus Zustand bzw. Fehlerinfo).
    *
    * @param row - Tabellenzeile.
-   * @returns Zellen mit `__localState` oder `__errorMessage`/`__errorState`.
+   * @returns Zellen mit `__localState` oder `__errorMessage`/`__errorState` (plus `__updatedAt`, falls bekannt).
    */
   const toStorage = (row: Row<T>): T => {
+    // Basisstand mitspeichern: nach einem Reload erkennt der Abgleich damit serverseitige Aenderungen.
+    const basis = row._updatedAt ? { __updatedAt: row._updatedAt } : {};
     if (row._state === 'error' && row._errorMessage)
-      return { ...(row.cells as T), __errorMessage: row._errorMessage, __errorState: row._errorState ?? 'new' };
-    return { ...(row.cells as T), __localState: row._state as Exclude<RowState, 'error'> };
+      return {
+        ...(row.cells as T),
+        ...basis,
+        __errorMessage: row._errorMessage,
+        __errorState: row._errorState ?? 'new',
+      };
+    return { ...(row.cells as T), ...basis, __localState: row._state as Exclude<RowState, 'error'> };
   };
 
   const allRows = rawRows.map(toStorage);

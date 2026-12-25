@@ -262,6 +262,56 @@ describe('tableReducer', () => {
     expect(findRow(reconciled, 'both')?._hinweis).toBeUndefined();
   });
 
+  it('LOAD uebernimmt __updatedAt als Basisstand der Zeile und nicht als Zelle', () => {
+    const loaded = tableReducer(emptyState(), {
+      type: 'LOAD',
+      rows: [{ label: 'A', _id: 'a', __updatedAt: '2026-12-01T10:00:00.000Z' } as TableRow],
+    });
+    expect(loaded.rows[0]._updatedAt).toBe('2026-12-01T10:00:00.000Z');
+    expect((loaded.rows[0].cells as Record<string, unknown>).__updatedAt).toBeUndefined();
+  });
+
+  it('SET_BASELINES setzt den Basisstand per _id und laesst Zustand und Zellen unveraendert', () => {
+    const loaded = tableReducer(emptyState(), { type: 'LOAD', rows: [{ label: 'A', _id: 'a' }, { label: 'B' }] });
+    const next = tableReducer(loaded, {
+      type: 'SET_BASELINES',
+      updatedAtById: new Map([['a', '2026-12-02T10:00:00.000Z']]),
+    });
+    expect(findRow(next, 'A')?._updatedAt).toBe('2026-12-02T10:00:00.000Z');
+    expect(findRow(next, 'A')?._state).toBe('unchanged');
+    expect(findRow(next, 'B')?._updatedAt).toBeUndefined();
+  });
+
+  it('RECONCILE_DELETED: neu angelegte Zeile verliert den Basisstand, angehaengte Serverzeile uebernimmt ihren', () => {
+    const loaded = tableReducer(emptyState(), {
+      type: 'LOAD',
+      rows: [{ label: 'lokal', _id: 'l', __updatedAt: '2026-12-01T10:00:00.000Z' } as TableRow],
+    });
+    const reconciled = tableReducer(loaded, {
+      type: 'RECONCILE_DELETED',
+      serverRows: [{ label: 'server', _id: 's', __updatedAt: '2026-12-02T10:00:00.000Z' } as TableRow],
+      matcher: () => true,
+    });
+    expect(findRow(reconciled, 'lokal')?._updatedAt).toBeUndefined();
+    expect(findRow(reconciled, 'server')?._updatedAt).toBe('2026-12-02T10:00:00.000Z');
+    expect((findRow(reconciled, 'server')?.cells as Record<string, unknown>).__updatedAt).toBeUndefined();
+  });
+
+  it('UNDO_DELETE entfernt die Beschriftung "Server – wird gelöscht", die Zeile bleibt ja bestehen', () => {
+    const loaded = tableReducer(emptyState(), { type: 'LOAD', rows: [] });
+    const reconciled = tableReducer(loaded, {
+      type: 'RECONCILE_DELETED',
+      serverRows: [{ label: 'server', _id: 's' }],
+      matcher: () => true,
+    });
+    const row = findRow(reconciled, 'server')!;
+    expect(row._hinweis).toBe('Server – wird gelöscht');
+
+    const undone = tableReducer(reconciled, { type: 'UNDO_DELETE', uid: row.uid });
+    expect(findRow(undone, 'server')?._state).toBe('unchanged');
+    expect(findRow(undone, 'server')?._hinweis).toBeUndefined();
+  });
+
   it('COMMIT_CHANGES entfernt die Beschriftung der gespeicherten Zeile', () => {
     const loaded = tableReducer(emptyState(), { type: 'LOAD', rows: [{ label: 'local-only', _id: 'local-only' }] });
     const reconciled = tableReducer(loaded, { type: 'RECONCILE_DELETED', serverRows: [], matcher: () => true });

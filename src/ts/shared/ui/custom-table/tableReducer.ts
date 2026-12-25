@@ -31,6 +31,8 @@ const DIRTY_ROW_STATES: readonly DirtyRowState[] = ['new', 'modified', 'deleted'
 export const HINWEIS_LOKAL_BLEIBT = 'Lokal – bleibt';
 /** Beschriftung einer Serverzeile ohne lokales Gegenstück (wird beim Speichern gelöscht). */
 export const HINWEIS_SERVER_LOESCHEN = 'Server – wird gelöscht';
+/** Beschriftung einer lokal geänderten/gelöschten Zeile, die der Server inzwischen anders hat. */
+export const HINWEIS_SERVER_GEAENDERT = 'Auf dem Server geändert';
 
 /**
  * Baut den `RowRecord` einer Zeile: vergibt `uid`, übernimmt `_id` bzw. `clientRequestId` aus den
@@ -43,12 +45,16 @@ export const HINWEIS_SERVER_LOESCHEN = 'Server – wird gelöscht';
  * @returns Neuer `RowRecord` mit frischer `uid`.
  */
 export function createRowRecord<T extends CustomTableTypes>(cells: T, state: RowState = 'unchanged'): RowRecord<T> {
+  // `__updatedAt` (Basisstand vom Server) ist Meta-Information der Zeile, keine Zelle.
+  const { __updatedAt: updatedAt, ...ohneMeta } = cells as Record<string, unknown>;
+  if (typeof updatedAt === 'string') cells = ohneMeta as T;
   const record: RowRecord<T> = {
     uid: uuidv4(),
     cells,
     _state: state,
     _errorMessage: null,
   };
+  if (typeof updatedAt === 'string') record._updatedAt = updatedAt;
   const raw = cells as Record<string, unknown>;
   if (typeof raw._id === 'string') record._id = raw._id;
   if (typeof raw.clientRequestId === 'string') record._clientRequestId = raw.clientRequestId;
@@ -82,6 +88,7 @@ export function restoreRowRecord<T extends CustomTableTypes>(
     ? (storedLocalState as RowState)
     : fallbackState(hasId);
   const record = createRowRecord(cells, baseState);
+  if (typeof r.__updatedAt === 'string') record._updatedAt = r.__updatedAt;
 
   if (storedErrorMsg) {
     record._state = 'error';
@@ -179,6 +186,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
             _errorState: undefined,
             _errorMessage: null,
             _originalCells: { ...row.cells },
+            _hinweis: undefined,
           };
         case 'deleted':
           if (!inBatch || failedRowKeys.has(getRowKey(row))) return row;
@@ -276,6 +284,8 @@ export function tableReducer<T extends CustomTableTypes>(
             _stateBeforeDelete: undefined,
             _errorState: undefined,
             _errorMessage: null,
+            // "Server – wird gelöscht" stimmt nach dem Zurückholen nicht mehr (die Zeile bleibt).
+            _hinweis: row._hinweis === HINWEIS_SERVER_LOESCHEN ? undefined : row._hinweis,
           };
         }),
       };
@@ -324,6 +334,24 @@ export function tableReducer<T extends CustomTableTypes>(
           action.includedRowKeys,
           action.editedRowKeys,
         ),
+      };
+
+    case 'SET_HINWEISE':
+      return {
+        ...state,
+        rows: state.rows.map(row => {
+          const hinweis = action.transform(row);
+          return hinweis === null ? row : { ...row, _hinweis: hinweis };
+        }),
+      };
+
+    case 'SET_BASELINES':
+      return {
+        ...state,
+        rows: state.rows.map(row => {
+          const updatedAt = row._id ? action.updatedAtById.get(row._id) : undefined;
+          return updatedAt && updatedAt !== row._updatedAt ? { ...row, _updatedAt: updatedAt } : row;
+        }),
       };
 
     case 'SYNC_CELLS_SILENTLY':
@@ -392,6 +420,8 @@ export function tableReducer<T extends CustomTableTypes>(
           _stateBeforeDelete: undefined,
           _clientRequestId: uuidv4(),
           _hinweis: HINWEIS_LOKAL_BLEIBT,
+          // Die Zeile wird neu angelegt: kein Serverdokument mehr, auf dem sie aufbaut.
+          _updatedAt: undefined,
         };
       });
 

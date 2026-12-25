@@ -26,6 +26,27 @@ import {
 import { syncLoadedYearResources } from './loadUserDaten.sync';
 
 /**
+ * AutoSave-Stand vor der Sperre durch einen offenen Konfliktdialog; `null` ohne Sperre. `Rows.load()` meldet offene
+ * (`new`/`modified`) Zeilen an AutoSave -- ohne Sperre wuerde die lokale Fassung nach der Verzoegerung den Server
+ * ueberschreiben, bevor der Nutzer im Dialog gewaehlt hat.
+ */
+let autoSaveVorKonflikt: boolean | null = null;
+
+/** Sperrt AutoSave und merkt sich den vorherigen Stand (eine bestehende Sperre bleibt unveraendert). */
+function sperreAutoSave(): void {
+  autoSaveVorKonflikt ??= isAutoSaveEnabled();
+  setAutoSaveEnabled(false);
+}
+
+/** Stellt den AutoSave-Stand vor der Sperre wieder her (nicht pauschal `true`: der Nutzer kann AutoSave abgeschaltet haben). */
+function gibAutoSaveFrei(): void {
+  if (autoSaveVorKonflikt === null) return;
+  const vorher = autoSaveVorKonflikt;
+  autoSaveVorKonflikt = null;
+  setAutoSaveEnabled(vorher);
+}
+
+/**
  * Laedt die Jahresdaten vom Server, gleicht sie mit dem lokalen Stand ab und befuellt Tabellen,
  * Berechnung, Einstellungen und Tab-Sichtbarkeit. Bei Unterschieden zeigt eine Snackbar drei
  * Wege: Serverdaten uebernehmen, lokale behalten oder vergleichen und manuell speichern
@@ -33,15 +54,17 @@ import { syncLoadedYearResources } from './loadUserDaten.sync';
  *
  * @param monat - Angezeigter Monat (1-12); bestimmt die Tabellenfilter.
  * @param jahr - Zu ladendes Jahr; N gilt ab 2024, EA ab 2025.
+ * @returns `false`, wenn die Serverdaten nicht geladen werden konnten (kein Abgleich erfolgt), sonst `true`.
  */
-export default async function loadUserDaten(monat: number, jahr: number): Promise<void> {
+export default async function loadUserDaten(monat: number, jahr: number): Promise<boolean> {
   // Vorherige Überprüfung zurücksetzen wenn noch aktiv
   const bannerMount = document.getElementById('conflictReviewBannerMount');
   if (bannerMount?.hasChildNodes()) {
     hideConflictReviewBanner(bannerMount);
-    if (!isAutoSaveEnabled()) setAutoSaveEnabled(true);
     buttonDisable(false);
   }
+  // Eine noch offene Sperre eines frueheren Ladens (Dialog oder Review-Banner) endet mit dem neuen Laden.
+  gibAutoSaveFrei();
 
   let userData: LoadedYearData | undefined;
 
@@ -49,7 +72,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     userData = await loadAllYearData(jahr);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.includes('Server nicht Erreichbar') || isSessionErrorMessage(message)) return;
+    if (message.includes('Server nicht Erreichbar') || isSessionErrorMessage(message)) return false;
 
     console.error(err);
     createSnackBar({
@@ -58,7 +81,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
       timeout: 3000,
       fixed: true,
     });
-    return;
+    return false;
   } finally {
     clearLoading('btnAuswaehlen');
   }
@@ -107,6 +130,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
   );
 
   if (vorhanden.length > 0) {
+    sperreAutoSave();
     if (Object.keys(dataServer).length > 0) console.log('Unterschiede Server - Client', dataServer);
     Storage.set('dataServer', dataServer);
 
@@ -125,6 +149,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
           text: 'Serverdaten übernehmen & speichern',
           /** Ersetzt lokale Daten durch die Serverdaten (`overwriteUserDaten`) und gibt die Bedienung frei. */
           function: async () => {
+            gibAutoSaveFrei();
             await overwriteUserDaten();
             clearLoading('btnAuswaehlen');
             buttonDisable(false);
@@ -140,6 +165,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
             applyConflictToTables(dataServer, changedMonthsByStorage, 'abgleichen-zuerst');
 
             Storage.remove('dataServer');
+            gibAutoSaveFrei();
             await flushAll();
             clearLoading('btnAuswaehlen');
             buttonDisable(false);
@@ -151,13 +177,12 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
           text: 'Vergleichen & manuell speichern',
           /** Pausiert AutoSave, markiert die Abweichungen und zeigt das Review-Banner; gespeichert wird erst dessen "Übernehmen". */
           function: () => {
-            setAutoSaveEnabled(false);
             buttonDisable(true);
 
             applyConflictToTables(dataServer, changedMonthsByStorage, 'markieren-zuerst');
 
             showReviewBanner(buildReviewResources(grouped), async () => {
-              setAutoSaveEnabled(true);
+              gibAutoSaveFrei();
               buttonDisable(false);
               await flushAll();
             });
@@ -209,4 +234,5 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     timeout: 3000,
     fixed: true,
   });
+  return true;
 }

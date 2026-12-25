@@ -357,6 +357,16 @@ describe('apiService', () => {
       expect(result.updatedAt).toBe('2024-06-15T12:00:00.000Z');
     });
 
+    it('haengt jeder Zeile ihren Basisstand (__updatedAt) an', async () => {
+      mockApiSuccess([
+        { _id: 'ewt1', Monat: 3, Jahr: 2024, Tag: '2024-03-10', Schicht: 'Tag', updatedAt: '2024-06-15T12:00:00.000Z' },
+        { _id: 'ewt2', Monat: 3, Jahr: 2024, Tag: '2024-03-11', Schicht: 'Tag' },
+      ]);
+      const result = await ewtApi.loadYear(2024);
+      expect((result.data[0] as Record<string, unknown>).__updatedAt).toBe('2024-06-15T12:00:00.000Z');
+      expect('__updatedAt' in result.data[1]).toBe(false);
+    });
+
     it('nebengeldApi.loadYear konvertiert in flache Liste', async () => {
       mockApiSuccess([
         {

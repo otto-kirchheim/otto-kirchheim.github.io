@@ -5,6 +5,7 @@ import type { LoadedYearData } from '@/shared/api/apiService';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
 import {
   adoptServerIdsForPendingNewRows,
+  backfillBaselines,
   diffByMonth,
   healUnchangedRowsAgainstServer,
   normalizeRows,
@@ -22,6 +23,8 @@ export interface UnterschiedNachMonat {
   nurLokal: number;
   /** Serverzeilen, die lokal fehlen. */
   nurServer: number;
+  /** Lokal geaenderte/geloeschte Zeilen, die der Server seit ihrem Basisstand geaendert hat. */
+  geaendert: number;
 }
 
 interface SyncLoadedYearResourcesParams {
@@ -101,19 +104,19 @@ export function syncLoadedYearResources({
     }
 
     // Ab hier bleiben die lokalen Daten als Array bestehen (ungesynchte Änderungen irgendwo in der
-    // Ressource). Das betrifft aber nicht automatisch JEDE Zeile: Zeilen ohne eigene Änderung
-    // (__localState: 'unchanged') können trotzdem veraltet sein, wenn ein ANDERES Gerät sie
-    // inzwischen geändert hat, ohne die Zeilenanzahl zu verändern — das erkennt der reine
-    // Zeilenanzahl-Vergleich unten nicht. Die heilen wir hier risikofrei ohne Rückfrage: dieses
-    // Gerät hat an genau dieser Zeile nichts offen. Zeilen mit eigener Änderung bleiben unberührt
+    // Ressource, oder der Server ist nicht neuer). Das betrifft aber nicht automatisch JEDE Zeile: Zeilen ohne eigene
+    // Änderung (__localState: 'unchanged') können trotzdem veraltet sein, wenn ein ANDERES Gerät sie inzwischen
+    // geändert hat -- auch dann, wenn dieses Gerät danach eine andere Zeile gespeichert hat und die Zeitstempel
+    // wieder übereinstimmen. Das erkennt der Zeilen-Id-Vergleich unten nicht. Die heilen wir hier risikofrei ohne
+    // Rückfrage: dieses Gerät hat an genau dieser Zeile nichts offen. Zeilen mit eigener Änderung bleiben unberührt
     // und fallen ggf. unten in die Konflikterkennung.
-    if (serverIsNewer && localData !== undefined && resourceByStorageKey(storageName)) {
-      const healedRows = healUnchangedRowsAgainstServer(
-        normalizeRows<unknown>(localData),
-        normalizeRows<unknown>(serverData),
-      );
-      localData = healedRows as T;
-      Storage.set(storageName, healedRows);
+    if (localData !== undefined && resourceByStorageKey(storageName)) {
+      const lokaleRows = normalizeRows<unknown>(localData);
+      const healedRows = healUnchangedRowsAgainstServer(lokaleRows, normalizeRows<unknown>(serverData));
+      if (healedRows.some((row, index) => row !== lokaleRows[index])) {
+        localData = healedRows as T;
+        Storage.set(storageName, healedRows);
+      }
     }
 
     if (localData !== undefined && resourceByStorageKey(storageName)) {
@@ -124,6 +127,15 @@ export function syncLoadedYearResources({
       if (adopted.some((row, index) => row !== localRows[index])) {
         localData = adopted as T;
         Storage.set(storageName, adopted);
+      }
+
+      // Altbestand ohne Basisstand (`__updatedAt`): bei inhaltsgleichen, unveraenderten Zeilen vom Server nachtragen,
+      // damit eine spaetere lokale Aenderung gegen eine Aenderung auf dem Server abgeglichen werden kann.
+      const lokaleZeilen = normalizeRows<unknown>(localData);
+      const mitBasisstand = backfillBaselines(lokaleZeilen, normalizeRows<unknown>(serverData));
+      if (mitBasisstand !== lokaleZeilen) {
+        localData = mitBasisstand as T;
+        Storage.set(storageName, mitBasisstand);
       }
 
       // Zeilenweise per `_id`, nicht per Anzahl: auch "eine andere Zeile bei gleicher Anzahl" ist ein Unterschied.

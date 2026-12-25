@@ -2,6 +2,27 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-25 (268)
+
+### feat (Sync: serverseitige Aenderungen erkennen, Loesungsvorschlaege)
+
+- Jede Zeile merkt sich den `updatedAt` des Serverdokuments, auf dem sie aufbaut (Basisstand, im Storage als
+  `__updatedAt`; nach jedem Speichern aus der Antwort erneuert, auch fuer Zeilen, die waehrend des Speicherns weiter
+  bearbeitet wurden). Beim Laden gilt eine lokal geaenderte oder geloeschte Zeile als Konflikt, wenn der Server sie seit
+  diesem Stand anders hat. Der Dialog nennt "n auf dem Server geaendert", im Modus "Vergleichen" steht an der Zeile
+  "Auf dem Server geändert". Altbestand ohne Basisstand loest keinen Konflikt aus (kein Vergleich mit der Geraeteuhr).
+- Fix: Waehrend der Konflikt-Dialog offen ist, ist AutoSave gesperrt. Zuvor meldete `Rows.load()` offene Zeilen an AutoSave, und
+  die lokale Fassung haette den Server nach der Verzoegerung ueberschrieben, bevor man gewaehlt hat. Beim Freigeben gilt
+  der Stand von vorher (war AutoSave aus, bleibt es aus).
+- Veraltete, unveraenderte Zeilen werden auch dann vom Server aktualisiert, wenn die Zeitstempel gleich sind (anderes Geraet
+  aenderte Zeile Y, danach speicherte dieses Geraet Zeile X). Eine geaenderte Zeile, die der Server inhaltlich schon hat,
+  gilt als gespeichert.
+- Nach einem Offline-Zeitraum gleicht die App vor dem Speichern mit dem Server ab (Laden wie beim Login): hat ein anderes
+  Geraet dieselbe Zeile geaendert, erscheint der Konfliktdialog und AutoSave bleibt gesperrt, bis man gewaehlt hat.
+  Scheitert das Laden (Netz noch instabil), wird nichts gespeichert; es bleibt `pending` bis zum naechsten `online`.
+- Serverfehler tragen einen `code`; Zeilen-Tooltip und Fehlerdialog haengen je Fehlerklasse einen Loesungsvorschlag an
+  (Ueberschneidung, doppelter Eintrag, nicht mehr vorhanden, ungueltige Eingabe).
+
 ## 2026-12-25 (267)
 
 ### fix (Doppelklick legte Eintraege doppelt an, Abgleich-Dialog)

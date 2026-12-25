@@ -12,12 +12,17 @@ export interface BulkRequest<TCreate = unknown, TUpdate = unknown> {
   delete?: string[];
 }
 
+/** Fehlerklassen aus `backend/src/shared/base/bulkErrorCode.ts`. */
+export type BulkErrorCode = 'NOT_FOUND' | 'VALIDATION' | 'OVERLAP' | 'DUPLICATE' | 'BUSINESS_RULE' | 'UNKNOWN';
+
 export interface BulkErrorEntry {
   operation: 'create' | 'update' | 'delete';
   index?: number;
   id?: string;
   clientRequestId?: string;
   message: string;
+  /** Maschinenlesbare Fehlerklasse des Backends; fehlt bei aelteren Backends. */
+  code?: BulkErrorCode;
   /** Frontend-only: menschenlesbare Zeilenbeschreibung für den Fehlerdialog. */
   label?: string;
 }
@@ -68,7 +73,8 @@ export async function loadResourceYear<TBackend extends { updatedAt?: string }, 
   mapper: (doc: TBackend) => TFrontend,
 ): Promise<{ data: TFrontend[]; maxUpdatedAt: string | null }> {
   const docs = await apiFetch<undefined, TBackend[]>(`${resource}/${year}`);
-  const data = docs.map(mapper);
+  // `__updatedAt` = Basisstand der Zeile (Meta-Feld wie `__localState`, wird an API-Grenzen entfernt).
+  const data = docs.map(doc => (doc.updatedAt ? { ...mapper(doc), __updatedAt: doc.updatedAt } : mapper(doc)));
   const timestamps = docs.map(d => d.updatedAt).filter((t): t is string => !!t);
   const maxUpdatedAt = timestamps.length > 0 ? timestamps.reduce((a, b) => (a > b ? a : b)) : null;
   return { data, maxUpdatedAt };

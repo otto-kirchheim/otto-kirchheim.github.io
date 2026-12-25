@@ -275,6 +275,27 @@ export class Rows<T extends CustomTableTypes> {
   }
 
   /**
+   * Setzt die Beschriftung (`_hinweis`) der Zeilen, fuer die `transform` einen Text liefert; Zeilen mit `null`
+   * bleiben unveraendert. Ruft kein `drawRows()`.
+   *
+   * @param transform - Beschriftung je Zeile oder `null`.
+   */
+  setHinweise(transform: (row: RowRecord<T>) => string | null): void {
+    this.CustomTable.dispatch({ type: 'SET_HINWEISE', transform });
+  }
+
+  /**
+   * Setzt den Basisstand (`updatedAt` des Serverdokuments) der Zeilen mit passender `_id`, ohne ihren
+   * Zustand oder ihre Zellen zu aendern. Ruft kein `drawRows()`: der Basisstand ist nicht sichtbar.
+   *
+   * @param updatedAtById - Backend-`_id` auf `updatedAt` aus der Serverantwort.
+   */
+  setBaselines(updatedAtById: ReadonlyMap<string, string>): void {
+    if (updatedAtById.size === 0) return;
+    this.CustomTable.dispatch({ type: 'SET_BASELINES', updatedAtById });
+  }
+
+  /**
    * Wendet `transform` auf die Zellen aller nicht-gelöschten Zeilen an und markiert eine vorher
    * `unchanged` Zeile als `modified`. Ruft bewusst kein `drawRows()`, siehe `syncCellsSilently()`.
    *

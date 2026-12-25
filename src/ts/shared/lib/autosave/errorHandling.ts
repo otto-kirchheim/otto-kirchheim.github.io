@@ -35,6 +35,31 @@ export function markErrorRows(
   return errors;
 }
 
+/**
+ * Loesungsvorschlag je Fehlerklasse, der an die Servermeldung angehaengt wird. Ohne `code` (aelteres
+ * Backend) oder bei `UNKNOWN`/`BUSINESS_RULE` bleibt die Meldung unveraendert.
+ */
+const FEHLER_HINWEISE: Partial<Record<NonNullable<BulkErrorEntry['code']>, (e: BulkErrorEntry) => string>> = {
+  NOT_FOUND: e =>
+    e.operation === 'update'
+      ? 'Der Eintrag existiert auf dem Server nicht mehr (z. B. auf einem anderen Gerät gelöscht). Löschen und neu anlegen.'
+      : 'Der Eintrag gehört nicht zu diesem Konto oder existiert nicht mehr.',
+  OVERLAP: () => 'Zeiten ändern oder den überschneidenden Eintrag prüfen.',
+  DUPLICATE: () => 'Den vorhandenen Eintrag bearbeiten statt einen zweiten anzulegen.',
+  VALIDATION: () => 'Eingaben prüfen und korrigieren.',
+};
+
+/**
+ * Haengt der Servermeldung einen Loesungsvorschlag an, wenn der Fehler eine bekannte Klasse hat.
+ *
+ * @param error - Fehlereintrag der Bulk-Antwort.
+ * @returns Fehler mit (ggf.) erweiterter `message`; sonst unveraendert.
+ */
+export function mitLoesungshinweis(error: BulkErrorEntry): BulkErrorEntry {
+  const hinweis = error.code ? FEHLER_HINWEISE[error.code]?.(error) : undefined;
+  return hinweis ? { ...error, message: `${error.message} ${hinweis}` } : error;
+}
+
 export const OVERLAP_BLOCK_MESSAGE =
   'Überschneidet sich mit einer noch nicht gespeicherten Löschung. Bitte manuell auf „Speichern" klicken, damit die Löschung mit übernommen wird.';
 
