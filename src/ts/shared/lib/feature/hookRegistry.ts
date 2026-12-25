@@ -14,8 +14,8 @@ export interface HookMap {
     email?: string;
     emailVerified?: boolean;
   }) => Promise<void>;
-  /** Lädt die Benutzerdaten eines Monats (`app/session/loadUserDaten`). */
-  'session:load-month': (monat: number, jahr: number) => Promise<void>;
+  /** Lädt die Benutzerdaten eines Monats (`app/session/loadUserDaten`); `false`, wenn das Laden scheiterte. */
+  'session:load-month': (monat: number, jahr: number) => Promise<boolean>;
   /** Öffnet die Hilfe zu einem Kontext (`widgets/help-modal/openHelpModal`). */
   'help:open': (key: HelpContextKey) => Promise<void>;
   /** Öffnet die Ersteinrichtung einmalig (`features/onboarding`). */

@@ -54,6 +54,7 @@ function mountTableN(rows: (Row<CustomTableTypes> & { cells: IDatenN })[]) {
   const instance = {
     rows: {
       array: rows as Row<CustomTableTypes>[],
+      setBaselines: vi.fn(),
       syncCellsSilently: (transform: (row: Row<CustomTableTypes>) => CustomTableTypes | null) =>
         syncCellsSilently(rows as Row<CustomTableTypes>[], transform),
     },
@@ -88,6 +89,7 @@ function mountTableEA(rows: (Row<CustomTableTypes> & { cells: IDatenEA })[]) {
   const instance = {
     rows: {
       array: rows as Row<CustomTableTypes>[],
+      setBaselines: vi.fn(),
       syncCellsSilently: (transform: (row: Row<CustomTableTypes>) => CustomTableTypes | null) =>
         syncCellsSilently(rows as Row<CustomTableTypes>[], transform),
     },
@@ -113,6 +115,7 @@ function makeTable(rows: Row<CustomTableTypes>[]): CustomTable<CustomTableTypes>
   return {
     rows: {
       array: rows,
+      setBaselines: vi.fn(),
       syncCellsSilently: (transform: (row: Row<CustomTableTypes>) => CustomTableTypes | null) =>
         syncCellsSilently(rows, transform),
     },

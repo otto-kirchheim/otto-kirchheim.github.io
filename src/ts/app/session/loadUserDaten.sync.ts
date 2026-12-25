@@ -4,7 +4,9 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import type { LoadedYearData } from '@/shared/api/apiService';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
 import {
-  countByMonth,
+  adoptServerIdsForPendingNewRows,
+  backfillBaselines,
+  diffByMonth,
   healUnchangedRowsAgainstServer,
   normalizeRows,
   shouldRepairMissingIds,
@@ -17,6 +19,12 @@ export interface UnterschiedNachMonat {
   monat: number;
   lokal: number;
   server: number;
+  /** Lokale Zeilen, die der Server nicht kennt. */
+  nurLokal: number;
+  /** Serverzeilen, die lokal fehlen. */
+  nurServer: number;
+  /** Lokal geaenderte/geloeschte Zeilen, die der Server seit ihrem Basisstand geaendert hat. */
+  geaendert: number;
 }
 
 interface SyncLoadedYearResourcesParams {
@@ -39,7 +47,7 @@ interface SyncLoadedYearResourcesResult {
  * Gleicht die vom Server geladenen Jahresdaten je Ressource mit dem lokalen Storage ab:
  * Serverdaten ersetzen lokale, wenn diese fehlen, älter sind oder nur Ids nachzutragen sind
  * und keine ungesyncten Änderungen vorliegen; sonst bleiben die lokalen Daten. Weichen bei
- * monatsbezogenen Ressourcen die Zeilenzahlen ab, werden die Unterschiede je Monat gesammelt.
+ * monatsbezogenen Ressourcen die Zeilen (per `_id`) ab, werden die Unterschiede je Monat gesammelt.
  * Bei Jahreswechsel gehören lokale Daten zum Vorjahr, dann gewinnt immer der Server.
  *
  * @param params - Serverdaten je Ressource, Server-Zeitstempel und Jahreswechsel-Flag.
@@ -96,49 +104,48 @@ export function syncLoadedYearResources({
     }
 
     // Ab hier bleiben die lokalen Daten als Array bestehen (ungesynchte Änderungen irgendwo in der
-    // Ressource). Das betrifft aber nicht automatisch JEDE Zeile: Zeilen ohne eigene Änderung
-    // (__localState: 'unchanged') können trotzdem veraltet sein, wenn ein ANDERES Gerät sie
-    // inzwischen geändert hat, ohne die Zeilenanzahl zu verändern — das erkennt der reine
-    // Zeilenanzahl-Vergleich unten nicht. Die heilen wir hier risikofrei ohne Rückfrage: dieses
-    // Gerät hat an genau dieser Zeile nichts offen. Zeilen mit eigener Änderung bleiben unberührt
+    // Ressource, oder der Server ist nicht neuer). Das betrifft aber nicht automatisch JEDE Zeile: Zeilen ohne eigene
+    // Änderung (__localState: 'unchanged') können trotzdem veraltet sein, wenn ein ANDERES Gerät sie inzwischen
+    // geändert hat -- auch dann, wenn dieses Gerät danach eine andere Zeile gespeichert hat und die Zeitstempel
+    // wieder übereinstimmen. Das erkennt der Zeilen-Id-Vergleich unten nicht. Die heilen wir hier risikofrei ohne
+    // Rückfrage: dieses Gerät hat an genau dieser Zeile nichts offen. Zeilen mit eigener Änderung bleiben unberührt
     // und fallen ggf. unten in die Konflikterkennung.
-    if (serverIsNewer && localData !== undefined && resourceByStorageKey(storageName)) {
-      const healedRows = healUnchangedRowsAgainstServer(
-        normalizeRows<unknown>(localData),
-        normalizeRows<unknown>(serverData),
-      );
-      localData = healedRows as T;
-      Storage.set(storageName, healedRows);
+    if (localData !== undefined && resourceByStorageKey(storageName)) {
+      const lokaleRows = normalizeRows<unknown>(localData);
+      const healedRows = healUnchangedRowsAgainstServer(lokaleRows, normalizeRows<unknown>(serverData));
+      if (healedRows.some((row, index) => row !== lokaleRows[index])) {
+        localData = healedRows as T;
+        Storage.set(storageName, healedRows);
+      }
     }
 
     if (localData !== undefined && resourceByStorageKey(storageName)) {
+      // Lokal neue Zeilen, die der Server schon hat (Antwort ging verloren), bekommen die Server-Id statt
+      // als Unterschied zu gelten.
       const localRows = normalizeRows<unknown>(localData);
-      const serverRows = normalizeRows<unknown>(serverData);
-      if (localRows.length !== serverRows.length) {
-        const vorhandenBefore = vorhanden.length;
-        const localByMonth = countByMonth(localData as unknown[], storageName);
-        const serverByMonth = countByMonth(serverData as unknown[], storageName);
-        const allMonths = new Set([...localByMonth.keys(), ...serverByMonth.keys()]);
+      const adopted = adoptServerIdsForPendingNewRows(localRows, normalizeRows<unknown>(serverData));
+      if (adopted.some((row, index) => row !== localRows[index])) {
+        localData = adopted as T;
+        Storage.set(storageName, adopted);
+      }
 
-        allMonths.forEach(m => {
-          const localCount = localByMonth.get(m) ?? 0;
-          const serverCount = serverByMonth.get(m) ?? 0;
-          if (localCount !== serverCount) {
-            vorhanden.push({
-              beschreibung,
-              monat: m,
-              lokal: localCount,
-              server: serverCount,
-            });
-          }
-        });
+      // Altbestand ohne Basisstand (`__updatedAt`): bei inhaltsgleichen, unveraenderten Zeilen vom Server nachtragen,
+      // damit eine spaetere lokale Aenderung gegen eine Aenderung auf dem Server abgeglichen werden kann.
+      const lokaleZeilen = normalizeRows<unknown>(localData);
+      const mitBasisstand = backfillBaselines(lokaleZeilen, normalizeRows<unknown>(serverData));
+      if (mitBasisstand !== lokaleZeilen) {
+        localData = mitBasisstand as T;
+        Storage.set(storageName, mitBasisstand);
+      }
 
-        // dataServer nur setzen wenn die Zählung echte Unterschiede ergab — ein reiner
-        // Längenunterschied durch Pending-New-Rows (ohne _id) ist kein Konflikt.
-        if (vorhanden.length > vorhandenBefore) {
-          const resource = resourceByStorageKey(storageName);
-          if (resource) (dataServer as Record<string, unknown>)[resource.key] = serverData;
+      // Zeilenweise per `_id`, nicht per Anzahl: auch "eine andere Zeile bei gleicher Anzahl" ist ein Unterschied.
+      const unterschiede = diffByMonth(localData, serverData, storageName);
+      if (unterschiede.size > 0) {
+        for (const [monat, unterschied] of unterschiede) {
+          vorhanden.push({ beschreibung, monat, ...unterschied });
         }
+        const resource = resourceByStorageKey(storageName);
+        if (resource) (dataServer as Record<string, unknown>)[resource.key] = serverData;
       }
     }
 

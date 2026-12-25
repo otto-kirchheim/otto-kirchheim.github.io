@@ -18,16 +18,19 @@ import type { TStorageData } from '../storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
 import mergeVisibleResourceRows from '@/shared/lib/ressource/mergeVisibleResourceRows';
 import { resourceDef, resourceKeys, storageKeyOf, tableIdOf } from '@/shared/lib/ressource/resourceConfig';
-import { mapCreatedIdsByClientRequestId, mapCreatedIdsByContent } from './changeTracking';
+import { mapCreatedIdsByClientRequestId, mapCreatedIdsByContent, stableSerialize } from './changeTracking';
 import { applyServerRowsToTable, collectRowErrorMatches, findTable, sendBulk } from './savePipeline';
 import {
   buildRowLabel,
   markErrorRows,
+  mitLoesungshinweis,
   markFetchErrorRows,
   markOverlapBlockedRows,
   showErrorDialog,
 } from './errorHandling';
 import { findOverlapBlockedRows } from './overlapGuard';
+import { getHook } from '@/shared/lib/feature/hookRegistry';
+import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import type { BulkErrorEntry } from '@/shared/api/apiFetchHelper';
 
 // ─── Konfiguration ───────────────────────────────────────
@@ -410,13 +413,22 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
   const changeRows = table.rows.getChangeRows(includeDeletes);
   const includedRows = new Set([...changeRows.create, ...changeRows.update, ...changeRows.delete].map(getRowKey));
 
+  // Gesendeter Zellenstand je Zeile: Der Server kennt nur diesen. Hat der Nutzer eine Zeile waehrend des
+  // Requests weiter bearbeitet, darf weder der Commit sie als gespeichert markieren noch die Serverantwort
+  // ihre Zellen ueberschreiben.
+  const sentCells = new Map(
+    [...changeRows.create, ...changeRows.update].map(row => [getRowKey(row), stableSerialize(row.cells)] as const),
+  );
+
   setStatus(resource, 'saving');
 
   const monat = Storage.get<number>('Monat', { check: true });
   const jahr = Storage.get<number>('Jahr', { check: true });
 
   try {
-    const result = await sendBulk(resource, table, changes, monat, jahr);
+    const bulkResult = await sendBulk(resource, table, changes, monat, jahr);
+    // Loesungsvorschlag je Fehlerklasse einmal hier anhaengen: Zeilen-Tooltip und Fehlerdialog zeigen ihn gleich.
+    const result = { ...bulkResult, errors: bulkResult.errors.map(mitLoesungshinweis) };
 
     const createdIdsByClient = mapCreatedIdsByClientRequestId(changeRows.create, result.createdReferences ?? []);
     const createdIdsByIndex =
@@ -435,10 +447,20 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
     );
     const failedRows = new Set(rowErrorMatches.map(entry => getRowKey(entry.row)));
 
-    if (includeDeletes) table.rows.commitChanges(createdIds, failedRows, includedRows);
-    else table.rows.commitAutoSave(createdIds, failedRows, includedRows);
+    const editedRows = new Set<string>();
+    const editedIds = new Set<string>();
+    for (const row of [...changeRows.create, ...changeRows.update]) {
+      const key = getRowKey(row);
+      if (failedRows.has(key) || stableSerialize(row.cells) === sentCells.get(key)) continue;
+      editedRows.add(key);
+      const id = createdIds.get(key) ?? row._id;
+      if (id) editedIds.add(id);
+    }
 
-    applyServerRowsToTable(resource, table, result);
+    if (includeDeletes) table.rows.commitChanges(createdIds, failedRows, includedRows, editedRows);
+    else table.rows.commitAutoSave(createdIds, failedRows, includedRows, editedRows);
+
+    applyServerRowsToTable(resource, table, result, editedIds);
 
     markErrorRows(table, rowErrorMatches, result.errors);
 
@@ -554,7 +576,28 @@ async function saveSettingsNow(): Promise<void> {
 // ─── Online-Retry ────────────────────────────────────────
 
 /**
+ * Laedt die Serverdaten und gleicht sie mit dem lokalen Stand ab, bevor offene Aenderungen gespeichert werden
+ * (Hook `session:load-month`). Nach einem Offline-Zeitraum kann ein anderes Geraet dieselbe Zeile geaendert haben; ein
+ * blindes Speichern wuerde sie ueberschreiben. Ein Konflikt oeffnet den Dialog und sperrt AutoSave.
+ *
+ * @returns `false`, wenn nicht geladen werden konnte (dann nicht speichern); `true` sonst, auch ohne registrierten Hook.
+ */
+async function gleicheVorSpeichernAb(): Promise<boolean> {
+  const laden = getHook('session:load-month');
+  if (!laden) return true;
+  const { monat, jahr } = getStoredMonatJahr();
+  try {
+    return (await laden(monat, jahr)) !== false;
+  } catch (err: unknown) {
+    console.error('[AutoSave] Abgleich vor dem Speichern fehlgeschlagen:', err);
+    return false;
+  }
+}
+
+/**
  * Plant beim nächsten `online`-Event einen AutoSave für alle Ressourcen mit Status `pending` (einmalig registriert).
+ * Vorher wird mit dem Server abgeglichen (`gleicheVorSpeichernAb`); scheitert das, bleibt alles `pending` und der
+ * Listener wird fuer das naechste `online`-Event neu registriert.
  */
 function registerOnlineRetry(): void {
   if (onlineListenerRegistered) return;
@@ -562,14 +605,17 @@ function registerOnlineRetry(): void {
 
   window.addEventListener(
     'online',
-    () => {
+    async () => {
       onlineListenerRegistered = false;
       console.log('[AutoSave] Wieder online – starte ausstehende Saves');
-      for (const key of alleRessourcen()) {
-        if (stateOf(key).status === 'pending') {
-          scheduleAutoSave(key);
-        }
+      const offene = alleRessourcen().filter(key => stateOf(key).status === 'pending');
+      if (offene.length === 0) return;
+
+      if (autoSaveEnabled && !(await gleicheVorSpeichernAb())) {
+        registerOnlineRetry();
+        return;
       }
+      for (const key of offene) scheduleAutoSave(key);
     },
     { once: true },
   );

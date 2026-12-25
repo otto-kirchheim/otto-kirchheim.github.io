@@ -55,7 +55,7 @@ import {
   setAutoSaveDelay,
   setAutoSaveEnabled,
 } from '@/shared/lib/autosave/autoSave';
-import { clearAllHooks } from '@/shared/lib/feature';
+import { clearAllHooks, registerHook } from '@/shared/lib/feature';
 import { onEvent, clearAllEventListeners, publishEvent } from '@/shared/lib/events/appEvents';
 import { createClientRequestId } from '@/shared/lib/autosave/changeTracking';
 
@@ -108,6 +108,7 @@ function createMockTable(
       getFilteredRows: vi.fn().mockReturnValue(rows),
       commitChanges: mockCommitChanges,
       commitAutoSave: mockCommitAutoSave,
+      setBaselines: vi.fn(),
       // Spiegelt `Rows.ts`s `syncCellsSilently()`: deleted überspringen, `_originalCells` bei
       // `unchanged` mitziehen -- gleiche Semantik wie die echte Klasse, auf diesem Fake.
       syncCellsSilently: vi.fn((transform: (row: (typeof rows)[number]) => Record<string, unknown> | null) => {
@@ -1228,6 +1229,90 @@ describe('autoSave', () => {
       expect(mockUpdateMyProfile).toHaveBeenCalled();
       expect(getResourceStatus('settings').status).toBe('saved');
       addEventSpy.mockRestore();
+    });
+
+    describe('Abgleich vor dem Speichern', () => {
+      /** Offline eingeplant, dann online: liefert den Online-Callback. */
+      function offlineEingeplant() {
+        const addEventSpy = vi.spyOn(window, 'addEventListener');
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        Storage.set('VorgabenU', { test: true });
+        mockUpdateMyProfile.mockResolvedValue({ data: { test: true } });
+        scheduleAutoSave('settings');
+        const onlineCallback = addEventSpy.mock.calls.find(call => call[0] === 'online')?.[1] as () => Promise<void>;
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        return { addEventSpy, onlineCallback };
+      }
+
+      it('laedt und gleicht ab, bevor die offenen Aenderungen gespeichert werden', async () => {
+        const reihenfolge: string[] = [];
+        const laden = vi.fn(async () => {
+          reihenfolge.push('abgleich');
+          return true;
+        });
+        registerHook('session:load-month', laden);
+        const { addEventSpy, onlineCallback } = offlineEingeplant();
+        mockUpdateMyProfile.mockImplementation(async () => {
+          reihenfolge.push('speichern');
+          return { data: { test: true } };
+        });
+
+        await onlineCallback();
+        await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+
+        expect(laden).toHaveBeenCalledTimes(1);
+        expect(reihenfolge).toEqual(['abgleich', 'speichern']);
+        addEventSpy.mockRestore();
+      });
+
+      it('speichert nicht, wenn das Laden scheitert, und wartet auf das naechste online-Ereignis', async () => {
+        registerHook(
+          'session:load-month',
+          vi.fn(async () => false),
+        );
+        const { addEventSpy, onlineCallback } = offlineEingeplant();
+
+        await onlineCallback();
+        await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+
+        expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+        expect(getResourceStatus('settings').status).toBe('pending');
+        expect(addEventSpy.mock.calls.filter(call => call[0] === 'online')).toHaveLength(2);
+        addEventSpy.mockRestore();
+      });
+
+      it('speichert nicht, wenn der Abgleich AutoSave sperrt (Konfliktdialog offen)', async () => {
+        registerHook(
+          'session:load-month',
+          vi.fn(async () => {
+            setAutoSaveEnabled(false);
+            return true;
+          }),
+        );
+        const { addEventSpy, onlineCallback } = offlineEingeplant();
+
+        await onlineCallback();
+        await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+
+        expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+        addEventSpy.mockRestore();
+      });
+
+      it('ruft das Laden nicht auf, wenn nichts offen ist', async () => {
+        const laden = vi.fn(async () => true);
+        registerHook('session:load-month', laden);
+        const addEventSpy = vi.spyOn(window, 'addEventListener');
+        Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+        scheduleAutoSave('settings');
+        const onlineCallback = addEventSpy.mock.calls.find(call => call[0] === 'online')?.[1] as () => Promise<void>;
+        cancelAllPending(); // Status zurueck auf idle: nichts mehr offen
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+
+        await onlineCallback();
+
+        expect(laden).not.toHaveBeenCalled();
+        addEventSpy.mockRestore();
+      });
     });
   });
 });

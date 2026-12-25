@@ -215,17 +215,21 @@ export class Rows<T extends CustomTableTypes> {
    * @param failedRows - Schlüssel (`getRowKey()`) der Zeilen, deren Save fehlgeschlagen ist.
    * @param includedRows - Schlüssel-Snapshot aus `getChangeRows()` vor dem Request. Nur diese
    *   Zeilen werden committet/entfernt (AutoSave-Commit-Race); ohne Angabe alle.
+   * @param editedRows - Schlüssel der Zeilen, die sich seit dem Senden geändert haben. Sie übernehmen die
+   *   `_id`, bleiben aber `modified`, damit die neuere Eingabe beim nächsten Lauf gesendet wird.
    */
   commitChanges(
     createdIds?: ReadonlyMap<string, string>,
     failedRows: ReadonlySet<string> = new Set<string>(),
     includedRows?: ReadonlySet<string>,
+    editedRows?: ReadonlySet<string>,
   ): void {
     this.CustomTable.dispatch({
       type: 'COMMIT_CHANGES',
       createdIds,
       failedRowKeys: failedRows,
       includedRowKeys: includedRows,
+      editedRowKeys: editedRows,
     });
     this.CustomTable.drawRows();
   }
@@ -237,17 +241,20 @@ export class Rows<T extends CustomTableTypes> {
    * @param createdIds - `getRowKey()` der neuen Zeile -> vom Backend vergebene `_id`.
    * @param failedRows - Schlüssel (`getRowKey()`) der Zeilen, deren Save fehlgeschlagen ist.
    * @param includedRows - Schlüssel-Snapshot aus `getChangeRows()` vor dem Request; ohne Angabe alle.
+   * @param editedRows - Schlüssel der Zeilen, die sich seit dem Senden geändert haben (siehe `commitChanges`).
    */
   commitAutoSave(
     createdIds?: ReadonlyMap<string, string>,
     failedRows: ReadonlySet<string> = new Set<string>(),
     includedRows?: ReadonlySet<string>,
+    editedRows?: ReadonlySet<string>,
   ): void {
     this.CustomTable.dispatch({
       type: 'COMMIT_AUTO_SAVE',
       createdIds,
       failedRowKeys: failedRows,
       includedRowKeys: includedRows,
+      editedRowKeys: editedRows,
     });
     this.CustomTable.drawRows();
   }
@@ -265,6 +272,27 @@ export class Rows<T extends CustomTableTypes> {
     this.CustomTable.dispatch({ type: 'SYNC_CELLS_SILENTLY', transform });
     const after = this.CustomTable.getState().rows;
     return before.some((row, i) => row !== after[i]);
+  }
+
+  /**
+   * Setzt die Beschriftung (`_hinweis`) der Zeilen, fuer die `transform` einen Text liefert; Zeilen mit `null`
+   * bleiben unveraendert. Ruft kein `drawRows()`.
+   *
+   * @param transform - Beschriftung je Zeile oder `null`.
+   */
+  setHinweise(transform: (row: RowRecord<T>) => string | null): void {
+    this.CustomTable.dispatch({ type: 'SET_HINWEISE', transform });
+  }
+
+  /**
+   * Setzt den Basisstand (`updatedAt` des Serverdokuments) der Zeilen mit passender `_id`, ohne ihren
+   * Zustand oder ihre Zellen zu aendern. Ruft kein `drawRows()`: der Basisstand ist nicht sichtbar.
+   *
+   * @param updatedAtById - Backend-`_id` auf `updatedAt` aus der Serverantwort.
+   */
+  setBaselines(updatedAtById: ReadonlyMap<string, string>): void {
+    if (updatedAtById.size === 0) return;
+    this.CustomTable.dispatch({ type: 'SET_BASELINES', updatedAtById });
   }
 
   /**

@@ -27,6 +27,13 @@ import type {
 const NON_ERROR_ROW_STATES: readonly RowState[] = ['unchanged', 'new', 'modified', 'deleted'];
 const DIRTY_ROW_STATES: readonly DirtyRowState[] = ['new', 'modified', 'deleted'];
 
+/** Beschriftung einer lokal neu angelegten Zeile, deren Server-Id unbekannt war. */
+export const HINWEIS_LOKAL_BLEIBT = 'Lokal – bleibt';
+/** Beschriftung einer Serverzeile ohne lokales Gegenstück (wird beim Speichern gelöscht). */
+export const HINWEIS_SERVER_LOESCHEN = 'Server – wird gelöscht';
+/** Beschriftung einer lokal geänderten/gelöschten Zeile, die der Server inzwischen anders hat. */
+export const HINWEIS_SERVER_GEAENDERT = 'Auf dem Server geändert';
+
 /**
  * Baut den `RowRecord` einer Zeile: vergibt `uid`, übernimmt `_id` bzw. `clientRequestId` aus den
  * Zellen, erzeugt für `new` bei Bedarf eine `_clientRequestId` und sichert für `unchanged` die
@@ -38,12 +45,16 @@ const DIRTY_ROW_STATES: readonly DirtyRowState[] = ['new', 'modified', 'deleted'
  * @returns Neuer `RowRecord` mit frischer `uid`.
  */
 export function createRowRecord<T extends CustomTableTypes>(cells: T, state: RowState = 'unchanged'): RowRecord<T> {
+  // `__updatedAt` (Basisstand vom Server) ist Meta-Information der Zeile, keine Zelle.
+  const { __updatedAt: updatedAt, ...ohneMeta } = cells as Record<string, unknown>;
+  if (typeof updatedAt === 'string') cells = ohneMeta as T;
   const record: RowRecord<T> = {
     uid: uuidv4(),
     cells,
     _state: state,
     _errorMessage: null,
   };
+  if (typeof updatedAt === 'string') record._updatedAt = updatedAt;
   const raw = cells as Record<string, unknown>;
   if (typeof raw._id === 'string') record._id = raw._id;
   if (typeof raw.clientRequestId === 'string') record._clientRequestId = raw.clientRequestId;
@@ -77,6 +88,7 @@ export function restoreRowRecord<T extends CustomTableTypes>(
     ? (storedLocalState as RowState)
     : fallbackState(hasId);
   const record = createRowRecord(cells, baseState);
+  if (typeof r.__updatedAt === 'string') record._updatedAt = r.__updatedAt;
 
   if (storedErrorMsg) {
     record._state = 'error';
@@ -102,6 +114,8 @@ export function restoreRowRecord<T extends CustomTableTypes>(
  * @param createdIds - `getRowKey()` der neuen Zeile -> vom Backend vergebene `_id`.
  * @param failedRowKeys - `getRowKey()`-Schlüssel fehlgeschlagener Zeilen.
  * @param includedRowKeys - Snapshot der zu committenden Zeilen; `undefined` = alle.
+ * @param editedRowKeys - Zeilen, die sich seit dem Senden geändert haben. Der Server kennt nur den gesendeten
+ *   Stand: sie übernehmen die `_id`, bleiben aber `modified`, sonst ginge die neuere Eingabe verloren.
  * @returns Neues Zeilen-Array.
  */
 function commitCreateAndUpdate<T extends CustomTableTypes>(
@@ -109,6 +123,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
   createdIds: ReadonlyMap<string, string> | undefined,
   failedRowKeys: ReadonlySet<string>,
   includedRowKeys: ReadonlySet<string> | undefined,
+  editedRowKeys: ReadonlySet<string> | undefined,
 ): RowRecord<T>[] {
   // Inhaltsgleiche `new`-Zeilen (z. B. versehentlich doppelt angelegt) kann das Backend auf
   // dasselbe Dokument deduplizieren (`findExactDuplicate`) und beiden dieselbe `_id` zurückgeben.
@@ -138,6 +153,19 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
           if (usedIds.has(newId)) return null;
           usedIds.add(newId);
           const cells = { ...row.cells, _id: newId } as T;
+          if (editedRowKeys?.has(rowKey)) {
+            return {
+              ...row,
+              _id: newId,
+              cells,
+              _state: 'modified' as RowState,
+              _errorState: undefined,
+              _errorMessage: null,
+              _clientRequestId: undefined,
+              _originalCells: undefined,
+              _hinweis: undefined,
+            };
+          }
           return {
             ...row,
             _id: newId,
@@ -147,20 +175,22 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
             _errorMessage: null,
             _clientRequestId: undefined,
             _originalCells: { ...cells },
+            _hinweis: undefined,
           };
         }
         case 'modified':
-          if (!inBatch || failedRowKeys.has(getRowKey(row))) return row;
+          if (!inBatch || failedRowKeys.has(getRowKey(row)) || editedRowKeys?.has(getRowKey(row))) return row;
           return {
             ...row,
             _state: 'unchanged' as RowState,
             _errorState: undefined,
             _errorMessage: null,
             _originalCells: { ...row.cells },
+            _hinweis: undefined,
           };
         case 'deleted':
           if (!inBatch || failedRowKeys.has(getRowKey(row))) return row;
-          return { ...row, _errorState: undefined, _errorMessage: null };
+          return { ...row, _errorState: undefined, _errorMessage: null, _hinweis: undefined };
         default:
           return row;
       }
@@ -254,6 +284,8 @@ export function tableReducer<T extends CustomTableTypes>(
             _stateBeforeDelete: undefined,
             _errorState: undefined,
             _errorMessage: null,
+            // "Server – wird gelöscht" stimmt nach dem Zurückholen nicht mehr (die Zeile bleibt).
+            _hinweis: row._hinweis === HINWEIS_SERVER_LOESCHEN ? undefined : row._hinweis,
           };
         }),
       };
@@ -277,7 +309,13 @@ export function tableReducer<T extends CustomTableTypes>(
       };
 
     case 'COMMIT_CHANGES': {
-      const rows = commitCreateAndUpdate(state.rows, action.createdIds, action.failedRowKeys, action.includedRowKeys);
+      const rows = commitCreateAndUpdate(
+        state.rows,
+        action.createdIds,
+        action.failedRowKeys,
+        action.includedRowKeys,
+        action.editedRowKeys,
+      );
       const filtered = rows.filter(row => {
         if (getEffectiveRowState(row) !== 'deleted') return true;
         if (action.failedRowKeys.has(getRowKey(row))) return true;
@@ -289,7 +327,31 @@ export function tableReducer<T extends CustomTableTypes>(
     case 'COMMIT_AUTO_SAVE':
       return {
         ...state,
-        rows: commitCreateAndUpdate(state.rows, action.createdIds, action.failedRowKeys, action.includedRowKeys),
+        rows: commitCreateAndUpdate(
+          state.rows,
+          action.createdIds,
+          action.failedRowKeys,
+          action.includedRowKeys,
+          action.editedRowKeys,
+        ),
+      };
+
+    case 'SET_HINWEISE':
+      return {
+        ...state,
+        rows: state.rows.map(row => {
+          const hinweis = action.transform(row);
+          return hinweis === null ? row : { ...row, _hinweis: hinweis };
+        }),
+      };
+
+    case 'SET_BASELINES':
+      return {
+        ...state,
+        rows: state.rows.map(row => {
+          const updatedAt = row._id ? action.updatedAtById.get(row._id) : undefined;
+          return updatedAt && updatedAt !== row._updatedAt ? { ...row, _updatedAt: updatedAt } : row;
+        }),
       };
 
     case 'SYNC_CELLS_SILENTLY':
@@ -343,7 +405,24 @@ export function tableReducer<T extends CustomTableTypes>(
         if (typeof row._id !== 'string') return row;
         if (!action.matcher(row.cells)) return row;
         if (serverIds.has(row._id)) return row;
-        return { ...row, _state: 'deleted' as RowState };
+        // Der Server kennt die Zeile nicht (mehr). Ein Delete scheitert dort mit "nicht gefunden", ein Update
+        // ebenso -- die lokale Eingabe ginge nie ueber. Deshalb als neue Zeile anlegen: ohne alte `_id`,
+        // mit eigener `clientRequestId` (Idempotenz bei Retry).
+        const { _id: _verworfen, ...cellsOhneId } = row.cells as Record<string, unknown>;
+        return {
+          ...row,
+          _id: undefined,
+          cells: cellsOhneId as T,
+          _state: 'new' as RowState,
+          _errorState: undefined,
+          _errorMessage: null,
+          _originalCells: undefined,
+          _stateBeforeDelete: undefined,
+          _clientRequestId: uuidv4(),
+          _hinweis: HINWEIS_LOKAL_BLEIBT,
+          // Die Zeile wird neu angelegt: kein Serverdokument mehr, auf dem sie aufbaut.
+          _updatedAt: undefined,
+        };
       });
 
       const existingIds = new Set(
@@ -353,7 +432,7 @@ export function tableReducer<T extends CustomTableTypes>(
       for (const serverRow of action.serverRows) {
         const id = (serverRow as Record<string, unknown>)._id;
         if (typeof id !== 'string' || existingIds.has(id) || !action.matcher(serverRow)) continue;
-        appended.push(createRowRecord(serverRow, 'deleted'));
+        appended.push({ ...createRowRecord(serverRow, 'deleted'), _hinweis: HINWEIS_SERVER_LOESCHEN });
       }
       return { ...state, rows: [...markedDeleted, ...appended] };
     }

@@ -38,15 +38,22 @@ export function findTable<T extends CustomTableTypes>(id: string): CustomTable<T
  * @param resource - Ressource der Tabelle.
  * @param table - Zieltabelle.
  * @param result - Bulk-Antwort mit `created`/`updated`.
+ * @param skipIds - `_id`s von Zeilen, die der Nutzer seit dem Senden weiter bearbeitet hat; ihre Zellen bleiben
+ *   unangetastet (die Serverantwort kennt nur den gesendeten Stand), ihr Basisstand (`updatedAt`) wird aber erneuert.
  */
 export function applyServerRowsToTable(
   resource: Exclude<TResourceKey, 'settings'>,
   table: CustomTable<CustomTableTypes>,
   result: { created?: unknown[]; updated?: unknown[] },
+  skipIds: ReadonlySet<string> = new Set<string>(),
 ): void {
   const serverRowsById = new Map<string, CustomTableTypes>();
+  const updatedAtById = new Map<string, string>();
 
   [...(result.created ?? []), ...(result.updated ?? [])].forEach(doc => {
+    // Basisstand auch fuer Zeilen in `skipIds`: ihre Zellen bleiben stehen, aber der Server hat jetzt diesen Stand.
+    const { _id: docId, updatedAt } = doc as { _id?: unknown; updatedAt?: unknown };
+    if (typeof docId === 'string' && typeof updatedAt === 'string') updatedAtById.set(docId, updatedAt);
     try {
       const row = mapServerDocToFrontend(resource, doc);
       const id = (row as { _id?: string })._id;
@@ -56,8 +63,9 @@ export function applyServerRowsToTable(
     }
   });
 
+  table.rows.setBaselines(updatedAtById);
   table.rows.syncCellsSilently(row => {
-    if (!row._id) return null;
+    if (!row._id || skipIds.has(row._id)) return null;
     return serverRowsById.get(row._id) ?? null;
   });
 

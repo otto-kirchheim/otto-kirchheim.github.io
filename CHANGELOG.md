@@ -2,6 +2,64 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-25 (268)
+
+### feat (Sync: serverseitige Aenderungen erkennen, Loesungsvorschlaege)
+
+- Jede Zeile merkt sich den `updatedAt` des Serverdokuments, auf dem sie aufbaut (Basisstand, im Storage als
+  `__updatedAt`; nach jedem Speichern aus der Antwort erneuert, auch fuer Zeilen, die waehrend des Speicherns weiter
+  bearbeitet wurden). Beim Laden gilt eine lokal geaenderte oder geloeschte Zeile als Konflikt, wenn der Server sie seit
+  diesem Stand anders hat. Der Dialog nennt "n auf dem Server geaendert", im Modus "Vergleichen" steht an der Zeile
+  "Auf dem Server geändert". Altbestand ohne Basisstand loest keinen Konflikt aus (kein Vergleich mit der Geraeteuhr).
+- Fix: Waehrend der Konflikt-Dialog offen ist, ist AutoSave gesperrt. Zuvor meldete `Rows.load()` offene Zeilen an AutoSave, und
+  die lokale Fassung haette den Server nach der Verzoegerung ueberschrieben, bevor man gewaehlt hat. Beim Freigeben gilt
+  der Stand von vorher (war AutoSave aus, bleibt es aus).
+- Veraltete, unveraenderte Zeilen werden auch dann vom Server aktualisiert, wenn die Zeitstempel gleich sind (anderes Geraet
+  aenderte Zeile Y, danach speicherte dieses Geraet Zeile X). Eine geaenderte Zeile, die der Server inhaltlich schon hat,
+  gilt als gespeichert.
+- Nach einem Offline-Zeitraum gleicht die App vor dem Speichern mit dem Server ab (Laden wie beim Login): hat ein anderes
+  Geraet dieselbe Zeile geaendert, erscheint der Konfliktdialog und AutoSave bleibt gesperrt, bis man gewaehlt hat.
+  Scheitert das Laden (Netz noch instabil), wird nichts gespeichert; es bleibt `pending` bis zum naechsten `online`.
+- Serverfehler tragen einen `code`; Zeilen-Tooltip und Fehlerdialog haengen je Fehlerklasse einen Loesungsvorschlag an
+  (Ueberschneidung, doppelter Eintrag, nicht mehr vorhanden, ungueltige Eingabe).
+
+## 2026-12-25 (267)
+
+### fix (Doppelklick legte Eintraege doppelt an, Abgleich-Dialog)
+
+- Formulare mit `MyFormModal` (alle "Hinzufuegen"-Dialoge) nehmen ein zweites Absenden innerhalb von 0,6 s nicht mehr an.
+  Ein Doppelklick legte bisher zwei Eintraege an, bei EWT sogar zwei Tage, weil der Tag nach dem ersten Eintrag weiterspringt.
+- Abgleich-Dialog: statt "4 (lokal) -> 4 (Server)" steht jetzt "4 Eintraege lokal, 4 auf dem Server - davon 1 nur lokal,
+  1 nur auf dem Server". Gezaehlt werden Eintraege, nicht Tage.
+- "Lokale Daten behalten" und "Vergleichen" senden nur noch Zeilen, die vom Server abweichen. Vorher wurde jede Zeile des
+  Monats als Aenderung gesendet (8 Updates fuer 1 Unterschied) und bekam ein neues `updatedAt`.
+- Modus "Vergleichen": Zeilen tragen eine Beschriftung. "Lokal - bleibt" (lokale Zeile, wird neu angelegt) und
+  "Server - wird geloescht" (Serverzeile ohne lokales Gegenstueck) sahen vorher identisch aus. Die Beschriftung
+  verschwindet nach dem Speichern.
+
+## 2026-12-25 (266)
+
+### fix (Sync: zeilenweiser Abgleich, Eingabe waehrend des Speicherns)
+
+- Der Abgleich beim Laden vergleicht Zeilen per `_id` statt nur die Anzahl pro Monat. Unterschiede bei gleicher Anzahl
+  (eine andere Zeile hier, eine andere dort) fallen jetzt auf; der Dialog nennt "nur lokal"/"nur auf dem Server".
+  Offene lokale Loeschungen gelten nicht mehr als Unterschied.
+- Lokal neue Zeilen, die der Server inhaltlich schon hat (Antwort ging verloren), uebernehmen dessen `_id` ohne Dialog.
+- Wer eine Zeile bearbeitet, waehrend ihr Speichern noch laeuft, verliert die Eingabe nicht mehr: die Zeile bleibt
+  `modified` (neue Zeilen uebernehmen die `_id`), die Serverantwort ueberschreibt ihre Zellen nicht.
+
+## 2026-12-25 (265)
+
+### fix (Sync: "Lokale Daten behalten" und "Vergleichen" uebernahmen lokale Eintraege nicht)
+
+- Lokale Zeilen, die der Server nicht (mehr) kennt, wurden beim Abgleich zum Loeschen markiert. Der Server meldet dafuer
+  "nicht gefunden", die Eingabe ging nie ueber. Sie werden jetzt neu angelegt (ohne alte `_id`, mit eigener
+  `clientRequestId`).
+- Neue Zeilen mit Fehlerstatus behalten beim erneuten Senden ihre `clientRequestId` (vorher bekamen sie eine zufaellige;
+  der Server konnte einen Retry nicht als Wiederholung erkennen).
+- Zuordnung der Server-Ids nach dem Anlegen: Inhaltstreffer gehen vor der Positionsvergabe. Vorher konnte eine Zeile ohne
+  Treffer die Id einer spaeteren Zeile nehmen; beide zeigten danach denselben Eintrag.
+
 ## 2026-12-20 (264)
 
 ### fix ("Jetzt aktualisieren" wirkte 20-30 s lang wirkungslos)

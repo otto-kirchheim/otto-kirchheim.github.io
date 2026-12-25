@@ -119,6 +119,7 @@ type MockTableInstance = {
       serverRows: Record<string, unknown>[],
       matcher: (cells: Record<string, unknown>) => boolean,
     ) => number;
+    setHinweise: ReturnType<typeof vi.fn>;
   };
   drawRows: ReturnType<typeof vi.fn>;
   columns: { array: [] };
@@ -136,6 +137,7 @@ function createTable(id: string, loadSpy: ReturnType<typeof vi.fn>): MockTableIn
       setFilter: vi.fn(),
       array: [],
       getChanges: vi.fn().mockReturnValue({ create: [], update: [], delete: [] }),
+      setHinweise: vi.fn(),
       markRowsDirtyByMatch: matcher => {
         let count = 0;
         for (const row of instance.rows.array) {
@@ -154,7 +156,10 @@ function createTable(id: string, loadSpy: ReturnType<typeof vi.fn>): MockTableIn
           if (typeof row._id !== 'string') continue;
           if (!matcher(row.cells)) continue;
           if (serverIds.has(row._id)) continue;
-          row._state = 'deleted';
+          // Server kennt die Zeile nicht: neu anlegen statt loeschen (wie `tableReducer.ts`).
+          row._state = 'new';
+          delete row._id;
+          delete row.cells._id;
           count += 1;
         }
         const existingIds = new Set(
@@ -671,10 +676,12 @@ describe('loadUserDaten', () => {
     expect(deletedRow).toBeDefined();
     expect(deletedRow?._state).toBe('deleted');
 
-    // Lokales Extra ohne Server-Gegenstück wird ebenfalls als deleted markiert
-    const deletedLocalOnlyRow = bzInstance.rows.array.find(r => r._id === 'bz-local-extra');
-    expect(deletedLocalOnlyRow).toBeDefined();
-    expect(deletedLocalOnlyRow?._state).toBe('deleted');
+    // Lokales Extra ohne Server-Gegenstück wird neu angelegt (new, ohne alte _id): ein Delete der unbekannten
+    // _id scheitert serverseitig mit "nicht gefunden", die Eingabe ginge so nie ueber.
+    expect(bzInstance.rows.array.find(r => r._id === 'bz-local-extra')).toBeUndefined();
+    const recreatedLocalRow = bzInstance.rows.array.find(r => r._state === 'new');
+    expect(recreatedLocalRow).toBeDefined();
+    expect(recreatedLocalRow?.cells.bz).toBe('local-extra');
 
     // clearLoading wurde beim Snackbar-Dismiss aufgerufen und UI waehrend Review gesperrt
     expect(clearLoadingMock).toHaveBeenCalledWith('btnAuswaehlen');
@@ -1033,5 +1040,109 @@ describe('loadUserDaten', () => {
 
     expect(storageRemoveMock).toHaveBeenCalledWith('dataServer');
     expect(clearLoadingMock).toHaveBeenCalledWith('btnAuswaehlen');
+  });
+
+  describe('AutoSave waehrend des offenen Konfliktdialogs', () => {
+    /** Konflikt in BZ: Server hat eine Zeile, die lokal fehlt; lokal liegt eine geaenderte Zeile (`modified`). */
+    async function ladeMitKonflikt() {
+      const loadBZ = vi.fn();
+      const bzInstance = createTable('tableBZ', loadBZ);
+      createTable('tableBE', vi.fn());
+      createTable('tableE', vi.fn());
+      createTable('tableN', vi.fn());
+      createTable('tableVE', vi.fn());
+
+      const localBZ = [{ _id: 'bz1', Beginn: '2026-03-01T08:00:00.000Z', bz: 'lokal', __localState: 'modified' }];
+      const serverBZ = [
+        { _id: 'bz1', Beginn: '2026-03-01T08:00:00.000Z', bz: 'alt' },
+        { _id: 'bz2', Beginn: '2026-03-15T08:00:00.000Z', bz: 'server-extra' },
+      ];
+      const loaded = {
+        vorgabenU: {
+          Pers: { Vorname: 'Otto' },
+          VorgabenB: { A: { Name: 'A' } },
+          Einstellungen: { aktivierteTabs: [] },
+        },
+        datenGeld: { a: 1 },
+        BZ: serverBZ,
+        BE: { 3: [] },
+        EWT: { 3: [] },
+        N: { 3: [] },
+        timestamps: {
+          VorgabenU: '2026-01-01T00:00:00.000Z',
+          dataBZ: '2026-01-01T00:00:00.000Z',
+          dataBE: '2026-01-01T00:00:00.000Z',
+          dataE: '2026-01-01T00:00:00.000Z',
+          dataN: '2026-01-01T00:00:00.000Z',
+        },
+      };
+      loadAllYearDataMock.mockResolvedValue(loaded);
+      storageCheckMock.mockImplementation((key: string) =>
+        ['dataBZ', 'VorgabenU', 'dataBE', 'dataE', 'dataN'].includes(key),
+      );
+      storageGetMock.mockImplementation((key: string) => {
+        if (key === 'dataBZ') return localBZ;
+        if (key === 'VorgabenU') return loaded.vorgabenU;
+        return key.startsWith('data') ? [] : undefined;
+      });
+      storageGetTimestampMock.mockReturnValue(Date.parse('2026-04-01T00:00:00.000Z'));
+      aktualisiereBerechnungMock.mockReturnValue({});
+
+      await loadUserDaten(3, 2026);
+
+      const infoCall = createSnackBarMock.mock.calls.find(([c]) => c?.status === 'info');
+      const actions = infoCall?.[0]?.actions as Array<{ text: string; function: () => void | Promise<void> }>;
+      return { loadBZ, bzInstance, action: (teil: string) => actions.find(a => a.text.includes(teil))! };
+    }
+
+    it('sperrt AutoSave, bevor die Tabellen geladen werden (Rows.load meldet offene Zeilen sonst an AutoSave)', async () => {
+      const { loadBZ } = await ladeMitKonflikt();
+
+      const sperre = setAutoSaveEnabledMock.mock.calls.findIndex(([enabled]) => enabled === false);
+      expect(sperre).toBeGreaterThanOrEqual(0);
+      expect(setAutoSaveEnabledMock.mock.invocationCallOrder[sperre]).toBeLessThan(loadBZ.mock.invocationCallOrder[0]);
+    });
+
+    it('"Lokale Daten behalten" gibt AutoSave auf den vorherigen Wert frei, bevor gespeichert wird', async () => {
+      const { action } = await ladeMitKonflikt();
+      setAutoSaveEnabledMock.mockClear();
+
+      await action('Lokale Daten behalten').function();
+
+      expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(true);
+      expect(setAutoSaveEnabledMock.mock.invocationCallOrder[0]).toBeLessThan(flushAllMock.mock.invocationCallOrder[0]);
+    });
+
+    it('gibt AutoSave nicht frei, wenn der Nutzer es selbst ausgeschaltet hatte', async () => {
+      isAutoSaveEnabledMock.mockReturnValue(false);
+      const { action } = await ladeMitKonflikt();
+      setAutoSaveEnabledMock.mockClear();
+
+      await action('Lokale Daten behalten').function();
+
+      expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(false);
+      expect(setAutoSaveEnabledMock).not.toHaveBeenCalledWith(true);
+      isAutoSaveEnabledMock.mockReturnValue(true);
+    });
+
+    it('"Serverdaten uebernehmen" gibt AutoSave frei', async () => {
+      const { action } = await ladeMitKonflikt();
+      setAutoSaveEnabledMock.mockClear();
+
+      await action('Serverdaten übernehmen').function();
+
+      expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(true);
+    });
+
+    it('"Vergleichen": AutoSave bleibt gesperrt, "Uebernehmen" gibt es frei', async () => {
+      await ladeMitKonflikt().then(({ action }) => action('Vergleichen').function());
+      const bannerMount = document.getElementById('conflictReviewBannerMount');
+      setAutoSaveEnabledMock.mockClear();
+
+      (bannerMount?.querySelector('button') as HTMLButtonElement).click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+
+      expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(true);
+    });
   });
 });

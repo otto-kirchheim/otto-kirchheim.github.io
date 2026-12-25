@@ -139,6 +139,20 @@ export class Row<T extends CustomTableTypes> {
     return getEffectiveRowState(this.record) === 'deleted';
   }
 
+  /** `updatedAt` des Serverdokuments, auf dem die Zeile aufbaut; `undefined` bei lokal neuen Zeilen und Altbestand. */
+  get _updatedAt(): string | undefined {
+    return this.record._updatedAt;
+  }
+
+  /**
+   * Beschriftung aus dem Abgleich-Modus ("Lokal – bleibt", "Server – wird gelöscht", "Auf dem Server geändert");
+   * `null`, sobald die Zeile nicht mehr auf das Speichern wartet.
+   */
+  get hinweis(): string | null {
+    const state = getEffectiveRowState(this.record);
+    return this.record._hinweis && state !== 'unchanged' ? this.record._hinweis : null;
+  }
+
   /** Ist diese Zeile aktuell im Fehlerzustand? */
   get isError(): boolean {
     return this.record._state === 'error';
