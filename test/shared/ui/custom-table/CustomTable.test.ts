@@ -796,8 +796,8 @@ describe('Rows â€“ markRowsDirtyByMatch/reconcileDeletedRows (Reihenfolge-UnabhÃ
 
     expect(snapshot(tableAB)).toEqual(snapshot(tableBA));
     expect(snapshot(tableAB)).toEqual([
+      { _id: undefined, _state: 'new', label: 'nur lokal' },
       { _id: 'both', _state: 'modified', label: 'auf beiden Seiten' },
-      { _id: 'local-only', _state: 'deleted', label: 'nur lokal' },
       { _id: 'server-only', _state: 'deleted', label: 'nur auf dem Server' },
     ]);
   });

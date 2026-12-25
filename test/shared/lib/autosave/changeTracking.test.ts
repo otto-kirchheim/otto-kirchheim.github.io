@@ -159,6 +159,23 @@ describe('changeTracking', () => {
       expect(result.get(1)).toBe('id-for-row1');
     });
 
+    it('vergibt uebrige Ids erst nach allen Inhaltstreffern (kein Id-Klau an spaetere Zeilen)', () => {
+      // Zeile 0 passt inhaltlich zu keinem Dokument (Server normalisiert), Zeile 1 passt zu `id-row1`.
+      // Der Positionsrest darf `id-row1` nicht schon an Zeile 0 vergeben: sonst bekommen zwei Zeilen
+      // dieselbe Server-Zeile und `applyServerRowsToTable` ueberschreibt die Eingabe der einen.
+      const rows = mockRows([
+        { _state: 'new', cells: { Beginn: 'x', Ende: 'y', Pause: 99 } },
+        { _state: 'new', cells: { Beginn: 'row1-begin', Ende: 'row1-end', Pause: 0 } },
+      ]);
+      const createdDocs = [
+        { _id: 'id-row1', Beginn: 'row1-begin', Ende: 'row1-end', Pause: 0 },
+        { _id: 'id-row0', Beginn: 'normalisiert', Ende: 'anders', Pause: 0 },
+      ];
+      const result = mapCreatedIdsByContent('BZ', rows, createdDocs);
+      expect(result.get(1)).toBe('id-row1');
+      expect(result.get(0)).toBe('id-row0');
+    });
+
     it('falls back to positional matching for unmatched signatures', () => {
       const rows = mockRows([{ _state: 'new', cells: { Beginn: 'x', Ende: 'y', Pause: 99 } }]);
       // Doc has different content — no signature match
@@ -195,6 +212,22 @@ describe('changeTracking', () => {
 
       const result = buildCreatePayloadWithClientRequestId('BZ', table, createItems);
       expect(result[0].clientRequestId).toBe('existing-crid');
+    });
+
+    it('behaelt die clientRequestId einer fehlgeschlagenen neuen Zeile beim erneuten Senden (Idempotenz)', () => {
+      // Fehlerzeile mit Ursprung `new` landet wieder in `changes.create`; ohne ihre eigene Id wuerde der Server
+      // beim Retry ein zweites Dokument anlegen und die Antwort liesse sich der Zeile nicht zuordnen.
+      const row = {
+        _state: 'error',
+        _errorState: 'new',
+        _clientRequestId: 'fehler-crid',
+        cells: { Beginn: 'a', Ende: 'b', Pause: 0 },
+      };
+      const table = mockTable([row as any]);
+      const createItems = [{ Beginn: 'a', Ende: 'b', Pause: 0 } as unknown as CustomTableTypes];
+
+      const result = buildCreatePayloadWithClientRequestId('BZ', table, createItems);
+      expect(result[0].clientRequestId).toBe('fehler-crid');
     });
 
     it('generates new clientRequestId when no signature match in pending rows', () => {

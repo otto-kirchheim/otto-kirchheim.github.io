@@ -154,7 +154,10 @@ function createTable(id: string, loadSpy: ReturnType<typeof vi.fn>): MockTableIn
           if (typeof row._id !== 'string') continue;
           if (!matcher(row.cells)) continue;
           if (serverIds.has(row._id)) continue;
-          row._state = 'deleted';
+          // Server kennt die Zeile nicht: neu anlegen statt loeschen (wie `tableReducer.ts`).
+          row._state = 'new';
+          delete row._id;
+          delete row.cells._id;
           count += 1;
         }
         const existingIds = new Set(
@@ -671,10 +674,12 @@ describe('loadUserDaten', () => {
     expect(deletedRow).toBeDefined();
     expect(deletedRow?._state).toBe('deleted');
 
-    // Lokales Extra ohne Server-Gegenstück wird ebenfalls als deleted markiert
-    const deletedLocalOnlyRow = bzInstance.rows.array.find(r => r._id === 'bz-local-extra');
-    expect(deletedLocalOnlyRow).toBeDefined();
-    expect(deletedLocalOnlyRow?._state).toBe('deleted');
+    // Lokales Extra ohne Server-Gegenstück wird neu angelegt (new, ohne alte _id): ein Delete der unbekannten
+    // _id scheitert serverseitig mit "nicht gefunden", die Eingabe ginge so nie ueber.
+    expect(bzInstance.rows.array.find(r => r._id === 'bz-local-extra')).toBeUndefined();
+    const recreatedLocalRow = bzInstance.rows.array.find(r => r._state === 'new');
+    expect(recreatedLocalRow).toBeDefined();
+    expect(recreatedLocalRow?.cells.bz).toBe('local-extra');
 
     // clearLoading wurde beim Snackbar-Dismiss aufgerufen und UI waehrend Review gesperrt
     expect(clearLoadingMock).toHaveBeenCalledWith('btnAuswaehlen');

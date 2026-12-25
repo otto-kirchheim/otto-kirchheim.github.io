@@ -2,6 +2,18 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-25 (265)
+
+### fix (Sync: "Lokale Daten behalten" und "Vergleichen" uebernahmen lokale Eintraege nicht)
+
+- Lokale Zeilen, die der Server nicht (mehr) kennt, wurden beim Abgleich zum Loeschen markiert. Der Server meldet dafuer
+  "nicht gefunden", die Eingabe ging nie ueber. Sie werden jetzt neu angelegt (ohne alte `_id`, mit eigener
+  `clientRequestId`).
+- Neue Zeilen mit Fehlerstatus behalten beim erneuten Senden ihre `clientRequestId` (vorher bekamen sie eine zufaellige;
+  der Server konnte einen Retry nicht als Wiederholung erkennen).
+- Zuordnung der Server-Ids nach dem Anlegen: Inhaltstreffer gehen vor der Positionsvergabe. Vorher konnte eine Zeile ohne
+  Treffer die Id einer spaeteren Zeile nehmen; beide zeigten danach denselben Eintrag.
+
 ## 2026-12-20 (264)
 
 ### fix ("Jetzt aktualisieren" wirkte 20-30 s lang wirkungslos)

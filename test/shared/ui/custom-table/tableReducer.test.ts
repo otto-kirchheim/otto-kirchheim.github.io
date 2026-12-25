@@ -228,7 +228,7 @@ describe('tableReducer', () => {
     expect(findRow(marked, 'no-match')?._state).toBe('modified');
   });
 
-  it('RECONCILE_DELETED markiert fehlende lokale Zeilen als deleted und haengt Server-Extras an', () => {
+  it('RECONCILE_DELETED legt lokale Zeilen ohne Server-Gegenstueck neu an (new, ohne _id) und haengt Server-Extras als deleted an', () => {
     const loaded = tableReducer(emptyState(), {
       type: 'LOAD',
       rows: [
@@ -246,7 +246,13 @@ describe('tableReducer', () => {
     });
 
     expect(findRow(reconciled, 'both')?._state).toBe('unchanged');
-    expect(findRow(reconciled, 'local-only')?._state).toBe('deleted');
+    // Server kennt die Zeile nicht mehr: ein Delete wuerde mit "nicht gefunden" scheitern und die Eingabe
+    // nie uebernommen. Die Zeile wird deshalb neu angelegt -- ohne alte `_id`, mit eigener `clientRequestId`.
+    const localOnly = findRow(reconciled, 'local-only');
+    expect(localOnly?._state).toBe('new');
+    expect(localOnly?._id).toBeUndefined();
+    expect((localOnly?.cells as Record<string, unknown>)._id).toBeUndefined();
+    expect(localOnly?._clientRequestId).toBeTruthy();
     const serverOnly = findRow(reconciled, 'server-only');
     expect(serverOnly?._state).toBe('deleted');
     expect(serverOnly?.uid).toBeTruthy();

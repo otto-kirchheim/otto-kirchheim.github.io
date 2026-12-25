@@ -343,7 +343,21 @@ export function tableReducer<T extends CustomTableTypes>(
         if (typeof row._id !== 'string') return row;
         if (!action.matcher(row.cells)) return row;
         if (serverIds.has(row._id)) return row;
-        return { ...row, _state: 'deleted' as RowState };
+        // Der Server kennt die Zeile nicht (mehr). Ein Delete scheitert dort mit "nicht gefunden", ein Update
+        // ebenso -- die lokale Eingabe ginge nie ueber. Deshalb als neue Zeile anlegen: ohne alte `_id`,
+        // mit eigener `clientRequestId` (Idempotenz bei Retry).
+        const { _id: _verworfen, ...cellsOhneId } = row.cells as Record<string, unknown>;
+        return {
+          ...row,
+          _id: undefined,
+          cells: cellsOhneId as T,
+          _state: 'new' as RowState,
+          _errorState: undefined,
+          _errorMessage: null,
+          _originalCells: undefined,
+          _stateBeforeDelete: undefined,
+          _clientRequestId: uuidv4(),
+        };
       });
 
       const existingIds = new Set(

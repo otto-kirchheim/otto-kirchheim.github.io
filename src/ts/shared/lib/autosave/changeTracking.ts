@@ -1,4 +1,5 @@
 import type { CustomTable, CustomTableTypes, Row } from '../../ui/custom-table/CustomTable';
+import { getEffectiveRowState } from '../../ui/custom-table/customTableTypes';
 import { resourceDef } from '@/shared/lib/ressource/resourceConfig';
 import type { TResourceKey } from '@/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -77,7 +78,10 @@ export function buildCreatePayloadWithClientRequestId(
   table: CustomTable<CustomTableTypes>,
   createItems: CustomTableTypes[],
 ): (CustomTableTypes & { clientRequestId: string })[] {
-  const pendingNewRows = table.rows.array.filter(row => row._state === 'new');
+  // Wirksamer Zustand: auch eine fehlgeschlagene neue Zeile (`error`, Ursprung `new`) landet erneut in
+  // `createItems`. Behielte sie nicht ihre `_clientRequestId`, legte der Server sie beim Retry ein zweites
+  // Mal an und die Antwort liesse sich der Zeile nicht zuordnen.
+  const pendingNewRows = table.rows.array.filter(row => getEffectiveRowState(row) === 'new');
   const idsBySignature = new Map<string, string[]>();
 
   for (const row of pendingNewRows) {
@@ -160,7 +164,11 @@ export function mapCreatedIdsByContent(
   }
 
   const unassignedDocIds = [...serverRows.map(entry => entry.id)];
+  const unmatchedRowIdx: number[] = [];
 
+  // Erst alle Inhaltstreffer vergeben. Der Positionsrest darf nicht in derselben Runde laufen: eine
+  // frueher stehende Zeile ohne Treffer wuerde sonst die Id nehmen, die inhaltlich zu einer spaeteren
+  // Zeile gehoert -- beide Zeilen haetten dann dieselbe `_id`, der Serverstand ueberschriebe eine Eingabe.
   pendingNewRows.forEach((row, idx) => {
     const signature = rowSignature(resource, row.cells);
     const queue = idsBySignature.get(signature);
@@ -173,9 +181,13 @@ export function mapCreatedIdsByContent(
       return;
     }
 
+    unmatchedRowIdx.push(idx);
+  });
+
+  for (const idx of unmatchedRowIdx) {
     const fallbackId = unassignedDocIds.shift();
     if (fallbackId) createdIds.set(idx, fallbackId);
-  });
+  }
 
   return createdIds;
 }
