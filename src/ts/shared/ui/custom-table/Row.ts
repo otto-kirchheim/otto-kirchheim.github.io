@@ -139,6 +139,15 @@ export class Row<T extends CustomTableTypes> {
     return getEffectiveRowState(this.record) === 'deleted';
   }
 
+  /**
+   * Beschriftung aus dem Abgleich-Modus ("Lokal – bleibt" / "Server – wird gelöscht"); `null`, sobald die
+   * Zeile nicht mehr auf das Speichern wartet (weder neu noch zum Löschen vorgemerkt).
+   */
+  get hinweis(): string | null {
+    const state = getEffectiveRowState(this.record);
+    return this.record._hinweis && (state === 'new' || state === 'deleted') ? this.record._hinweis : null;
+  }
+
   /** Ist diese Zeile aktuell im Fehlerzustand? */
   get isError(): boolean {
     return this.record._state === 'error';

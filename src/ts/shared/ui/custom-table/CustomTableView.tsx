@@ -175,6 +175,7 @@ function BodyRow({ table, row }: { table: AnyTable; row: AnyRow }): ReactNode {
   const columns = row.columns.array.filter(c => c.visible);
   const classes = [row.isDeleted && 'customtable-deleted', row.isError && 'customtable-error'].filter(Boolean);
   const errorMessage = row.isError ? row._errorMessage : null;
+  const hinweis = row.hinweis;
 
   /**
    * Oeffnet die Zeilenansicht, wenn die Fensterbreite nicht ueber dem groessten Breakpoint der
@@ -225,6 +226,7 @@ function BodyRow({ table, row }: { table: AnyTable; row: AnyRow }): ReactNode {
                 data-icon="exclamation_mark_circle"
               />
             )}
+            {hinweis && columnIndex === 0 && <span className="customtable-hinweis">{hinweis}</span>}
             {column.editing ? (
               <DBStack direction="row" wrap={false} gap="2x-small" role="group">
                 {row.isDeleted

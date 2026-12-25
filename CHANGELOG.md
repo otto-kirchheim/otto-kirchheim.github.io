@@ -2,6 +2,20 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-25 (267)
+
+### fix (Doppelklick legte Eintraege doppelt an, Abgleich-Dialog)
+
+- Formulare mit `MyFormModal` (alle "Hinzufuegen"-Dialoge) nehmen ein zweites Absenden innerhalb von 0,6 s nicht mehr an.
+  Ein Doppelklick legte bisher zwei Eintraege an, bei EWT sogar zwei Tage, weil der Tag nach dem ersten Eintrag weiterspringt.
+- Abgleich-Dialog: statt "4 (lokal) -> 4 (Server)" steht jetzt "4 Eintraege lokal, 4 auf dem Server - davon 1 nur lokal,
+  1 nur auf dem Server". Gezaehlt werden Eintraege, nicht Tage.
+- "Lokale Daten behalten" und "Vergleichen" senden nur noch Zeilen, die vom Server abweichen. Vorher wurde jede Zeile des
+  Monats als Aenderung gesendet (8 Updates fuer 1 Unterschied) und bekam ein neues `updatedAt`.
+- Modus "Vergleichen": Zeilen tragen eine Beschriftung. "Lokal - bleibt" (lokale Zeile, wird neu angelegt) und
+  "Server - wird geloescht" (Serverzeile ohne lokales Gegenstueck) sahen vorher identisch aus. Die Beschriftung
+  verschwindet nach dem Speichern.
+
 ## 2026-12-25 (266)
 
 ### fix (Sync: zeilenweiser Abgleich, Eingabe waehrend des Speicherns)

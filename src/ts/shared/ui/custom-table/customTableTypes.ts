@@ -193,6 +193,8 @@ export interface RowRecord<T extends CustomTableTypes> {
   _originalCells?: T;
   _clientRequestId?: string;
   _stateBeforeDelete?: RowState;
+  /** Flüchtige Beschriftung im Abgleich-Modus ("Lokal – bleibt" / "Server – wird gelöscht"); nicht gespeichert. */
+  _hinweis?: string;
 }
 
 export interface ColumnRecord<T extends CustomTableTypes> {

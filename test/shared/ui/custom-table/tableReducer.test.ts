@@ -256,6 +256,23 @@ describe('tableReducer', () => {
     const serverOnly = findRow(reconciled, 'server-only');
     expect(serverOnly?._state).toBe('deleted');
     expect(serverOnly?.uid).toBeTruthy();
+    // Beschriftung fuer den Vergleichen-Modus: sonst sehen lokale und Server-Zeile identisch aus.
+    expect(localOnly?._hinweis).toBe('Lokal – bleibt');
+    expect(serverOnly?._hinweis).toBe('Server – wird gelöscht');
+    expect(findRow(reconciled, 'both')?._hinweis).toBeUndefined();
+  });
+
+  it('COMMIT_CHANGES entfernt die Beschriftung der gespeicherten Zeile', () => {
+    const loaded = tableReducer(emptyState(), { type: 'LOAD', rows: [{ label: 'local-only', _id: 'local-only' }] });
+    const reconciled = tableReducer(loaded, { type: 'RECONCILE_DELETED', serverRows: [], matcher: () => true });
+    const row = findRow(reconciled, 'local-only')!;
+    const committed = tableReducer(reconciled, {
+      type: 'COMMIT_CHANGES',
+      createdIds: new Map([[getRowKey(row), 'neu-1']]),
+      failedRowKeys: new Set(),
+    });
+    expect(findRow(committed, 'local-only')?._state).toBe('unchanged');
+    expect(findRow(committed, 'local-only')?._hinweis).toBeUndefined();
   });
 
   it('TOGGLE_COLUMN_SORT setzt genau eine Spalte auf sortiert, alle anderen zurueck', () => {

@@ -27,6 +27,11 @@ import type {
 const NON_ERROR_ROW_STATES: readonly RowState[] = ['unchanged', 'new', 'modified', 'deleted'];
 const DIRTY_ROW_STATES: readonly DirtyRowState[] = ['new', 'modified', 'deleted'];
 
+/** Beschriftung einer lokal neu angelegten Zeile, deren Server-Id unbekannt war. */
+export const HINWEIS_LOKAL_BLEIBT = 'Lokal – bleibt';
+/** Beschriftung einer Serverzeile ohne lokales Gegenstück (wird beim Speichern gelöscht). */
+export const HINWEIS_SERVER_LOESCHEN = 'Server – wird gelöscht';
+
 /**
  * Baut den `RowRecord` einer Zeile: vergibt `uid`, übernimmt `_id` bzw. `clientRequestId` aus den
  * Zellen, erzeugt für `new` bei Bedarf eine `_clientRequestId` und sichert für `unchanged` die
@@ -151,6 +156,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
               _errorMessage: null,
               _clientRequestId: undefined,
               _originalCells: undefined,
+              _hinweis: undefined,
             };
           }
           return {
@@ -162,6 +168,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
             _errorMessage: null,
             _clientRequestId: undefined,
             _originalCells: { ...cells },
+            _hinweis: undefined,
           };
         }
         case 'modified':
@@ -175,7 +182,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
           };
         case 'deleted':
           if (!inBatch || failedRowKeys.has(getRowKey(row))) return row;
-          return { ...row, _errorState: undefined, _errorMessage: null };
+          return { ...row, _errorState: undefined, _errorMessage: null, _hinweis: undefined };
         default:
           return row;
       }
@@ -384,6 +391,7 @@ export function tableReducer<T extends CustomTableTypes>(
           _originalCells: undefined,
           _stateBeforeDelete: undefined,
           _clientRequestId: uuidv4(),
+          _hinweis: HINWEIS_LOKAL_BLEIBT,
         };
       });
 
@@ -394,7 +402,7 @@ export function tableReducer<T extends CustomTableTypes>(
       for (const serverRow of action.serverRows) {
         const id = (serverRow as Record<string, unknown>)._id;
         if (typeof id !== 'string' || existingIds.has(id) || !action.matcher(serverRow)) continue;
-        appended.push(createRowRecord(serverRow, 'deleted'));
+        appended.push({ ...createRowRecord(serverRow, 'deleted'), _hinweis: HINWEIS_SERVER_LOESCHEN });
       }
       return { ...state, rows: [...markedDeleted, ...appended] };
     }

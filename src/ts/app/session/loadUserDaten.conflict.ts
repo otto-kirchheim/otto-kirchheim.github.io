@@ -3,7 +3,7 @@ import type { CustomHTMLTableElement, UserDatenServer } from '@/types';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
 import { resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import dayjs from 'dayjs';
-import { normalizeRows, rowMatchesMonth } from './loadUserDaten.helpers';
+import { normalizeRows, rowDiffersFromServer, rowMatchesMonth } from './loadUserDaten.helpers';
 import type { UnterschiedNachMonat } from './loadUserDaten.sync';
 
 /**
@@ -49,18 +49,20 @@ export function groupUnterschiedeByResource(vorhanden: UnterschiedNachMonat[]): 
 }
 
 /**
- * Nennt, welche Zeilen abweichen: "nur lokal" und "nur Server". Bei gleicher Anzahl lokal/Server ist das der
- * einzige Hinweis, worin der Unterschied besteht.
+ * Baut die Zählzeile eines Monats: Anzahl der Einträge (Datensätze, nicht Tage) lokal und auf dem Server, dazu
+ * welche Einträge nur auf einer Seite vorkommen. Bei gleicher Anzahl ist das der einzige Hinweis auf den Unterschied.
  *
  * @param unterschied - Unterschied eines Monats.
- * @returns Text mit führendem Leerzeichen; leer, wenn nichts abweicht.
+ * @returns HTML-Text ohne Monatsname.
  */
-function buildAbweichungText(unterschied: UnterschiedNachMonat): string {
-  const teile = [
-    unterschied.nurLokal > 0 ? `${unterschied.nurLokal} nur lokal` : '',
-    unterschied.nurServer > 0 ? `${unterschied.nurServer} nur auf dem Server` : '',
+function buildZaehlText(unterschied: UnterschiedNachMonat): string {
+  const eintraege = (anzahl: number): string => `<strong>${anzahl}</strong> ${anzahl === 1 ? 'Eintrag' : 'Einträge'}`;
+  const abweichend = [
+    unterschied.nurLokal > 0 ? `<strong>${unterschied.nurLokal}</strong> nur lokal` : '',
+    unterschied.nurServer > 0 ? `<strong>${unterschied.nurServer}</strong> nur auf dem Server` : '',
   ].filter(Boolean);
-  return teile.length > 0 ? ` – ${teile.join(', ')}` : '';
+  const zusatz = abweichend.length > 0 ? ` – davon ${abweichend.join(', ')}` : '';
+  return `${eintraege(unterschied.lokal)} lokal, ${eintraege(unterschied.server)} auf dem Server${zusatz}`;
 }
 
 /**
@@ -79,9 +81,7 @@ export function buildUnterschiedeMessage(grouped: Map<string, UnterschiedNachMon
           unterschied =>
             `${dayjs()
               .month(unterschied.monat - 1)
-              .format(
-                'MMM',
-              )}: <strong>${unterschied.lokal}</strong> (lokal) → <strong>${unterschied.server}</strong> (Server)${buildAbweichungText(unterschied)}`,
+              .format('MMM')}: ${buildZaehlText(unterschied)}`,
         )
         .join('<br/>');
 
@@ -118,22 +118,37 @@ export function buildReviewResources(
 }
 
 /**
- * Markiert Zeilen der Tabelle, deren Monat in `changedMonths` liegt, als geändert, damit AutoSave sie sendet.
+ * Markiert Zeilen der Tabelle für AutoSave, damit sie gesendet werden: Zeilen der betroffenen Monate, deren Inhalt vom
+ * Serverstand abweicht. Zeilen, die auf beiden Seiten gleich sind, bleiben unberührt -- ein Update ohne Änderung
+ * erhöht auf dem Server nur `updatedAt`. Zeilen, die der Server nicht kennt, behandelt `reconcileRowsAsDeleted`.
  * Ohne Monate oder ohne Tabelle im DOM passiert nichts.
  *
  * @param selector - CSS-Selektor der Tabelle.
  * @param storageName - Storage-Key der Ressource.
  * @param changedMonths - Betroffene Monate (1-12).
+ * @param serverRows - Serverbestand der Ressource, gegen den der Inhalt verglichen wird.
  */
-export function markRowsForAutosave(selector: string, storageName: TStorageData, changedMonths: Set<number>): void {
+export function markRowsForAutosave(
+  selector: string,
+  storageName: TStorageData,
+  changedMonths: Set<number>,
+  serverRows: CustomTableTypes[],
+): void {
   if (changedMonths.size === 0) return;
 
   const table = document.querySelector<CustomHTMLTableElement>(selector);
   if (!table) return;
 
-  table.instance.rows.markRowsDirtyByMatch(cells =>
-    [...changedMonths].some(month => rowMatchesMonth(storageName, cells, month)),
+  const serverById = new Map(
+    serverRows.filter(row => typeof row._id === 'string').map(row => [row._id as string, row] as const),
   );
+
+  table.instance.rows.markRowsDirtyByMatch(cells => {
+    if (![...changedMonths].some(month => rowMatchesMonth(storageName, cells, month))) return false;
+    const serverRow = typeof cells._id === 'string' ? serverById.get(cells._id) : undefined;
+    // Ohne Serverzeile (neue Zeile oder unbekannte Id) entscheidet der Abgleich; hier nur echte Abweichungen.
+    return serverRow === undefined ? typeof cells._id !== 'string' : rowDiffersFromServer(cells, serverRow);
+  });
 }
 
 /**
@@ -201,8 +216,8 @@ export function applyConflictToTables(
     const months = changedMonthsByStorage.get(storageKey) ?? new Set<number>();
     const serverRows = normalizeServerRowsForConflict<CustomTableTypes>(dataServer[resource.key]);
 
-    if (reihenfolge === 'markieren-zuerst') markRowsForAutosave(selector, storageKey, months);
+    if (reihenfolge === 'markieren-zuerst') markRowsForAutosave(selector, storageKey, months, serverRows);
     reconcileRowsAsDeleted(selector, storageKey, serverRows, months);
-    if (reihenfolge === 'abgleichen-zuerst') markRowsForAutosave(selector, storageKey, months);
+    if (reihenfolge === 'abgleichen-zuerst') markRowsForAutosave(selector, storageKey, months, serverRows);
   }
 }

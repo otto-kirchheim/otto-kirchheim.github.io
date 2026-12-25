@@ -56,6 +56,17 @@ function serializeRowWithoutMeta(row: unknown): string {
 }
 
 /**
+ * Prüft, ob eine lokale Zeile inhaltlich von der Serverzeile abweicht (ohne `_id`, Zeitstempel, Metafelder).
+ *
+ * @param local - Lokale Zeile.
+ * @param server - Serverzeile derselben `_id`.
+ * @returns `true` bei abweichendem Inhalt.
+ */
+export function rowDiffersFromServer(local: unknown, server: unknown): boolean {
+  return serializeRowWithoutMeta(local) !== serializeRowWithoutMeta(server);
+}
+
+/**
  * Erkennt lokale Zeilen ohne `_id`, die inhaltlich exakt den Serverzeilen entsprechen. Dann
  * werden die lokalen Daten durch die Serverdaten (mit Ids) ersetzt.
  *
