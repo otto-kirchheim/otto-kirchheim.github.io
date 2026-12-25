@@ -225,3 +225,106 @@ describe('syncLoadedYearResources – Bug 2: kein stale dataServer', () => {
     expect(rows.find(row => row._id === 'bz2')?.bz).toBe('lokal-geaendert');
   });
 });
+
+describe('syncLoadedYearResources – zeilenweiser Abgleich', () => {
+  const baseServerTimestamps = {
+    VorgabenU: '2020-01-01T00:00:00.000Z',
+    dataBZ: '2020-01-01T00:00:00.000Z',
+    dataBE: '2020-01-01T00:00:00.000Z',
+    dataE: '2020-01-01T00:00:00.000Z',
+    dataN: '2020-01-01T00:00:00.000Z',
+  } as never;
+
+  beforeEach(() => {
+    Storage.clear();
+    getMonatFromBZMock.mockReturnValue(4);
+    getMonatFromBEMock.mockReturnValue(4);
+    getMonatFromEWTMock.mockReturnValue(4);
+    getMonatFromNMock.mockReturnValue(4);
+  });
+
+  const leereRessourcen = { BE: [], EWT: [], N: [], EA: [] } as never;
+
+  it('erkennt Unterschiede bei GLEICHER Zeilenanzahl (andere Ids lokal und auf dem Server)', () => {
+    const future = Date.now() + 1_000_000;
+    Storage.setWithTimestamp(
+      'dataBZ',
+      [
+        { _id: 'bz1', bz: 'a', __localState: 'unchanged' },
+        { _id: 'bz-lokal', bz: 'b', __localState: 'unchanged' },
+      ],
+      future,
+    );
+
+    const result = syncLoadedYearResources({
+      vorgabenU,
+      resources: {
+        BZ: [
+          { _id: 'bz1', bz: 'a' },
+          { _id: 'bz-server', bz: 'c' },
+        ],
+        ...(leereRessourcen as object),
+      } as never,
+      serverTimestamps: baseServerTimestamps,
+    });
+
+    expect(result.vorhanden).toHaveLength(1);
+    expect(result.vorhanden[0]).toMatchObject({ monat: 4, lokal: 2, server: 2, nurLokal: 1, nurServer: 1 });
+    expect(Object.keys(result.dataServer)).toContain('BZ');
+  });
+
+  it('meldet keinen Konflikt, wenn nur eine lokale Löschung offen ist', () => {
+    const future = Date.now() + 1_000_000;
+    Storage.setWithTimestamp(
+      'dataBZ',
+      [
+        { _id: 'bz1', bz: 'a', __localState: 'unchanged' },
+        { _id: 'bz2', bz: 'b', __localState: 'deleted' },
+      ],
+      future,
+    );
+
+    const result = syncLoadedYearResources({
+      vorgabenU,
+      resources: {
+        BZ: [
+          { _id: 'bz1', bz: 'a' },
+          { _id: 'bz2', bz: 'b' },
+        ],
+        ...(leereRessourcen as object),
+      } as never,
+      serverTimestamps: baseServerTimestamps,
+    });
+
+    expect(result.vorhanden).toHaveLength(0);
+  });
+
+  it('übernimmt die Server-Id für eine lokal neue Zeile, die der Server schon hat (Antwort ging verloren)', () => {
+    const future = Date.now() + 1_000_000;
+    Storage.setWithTimestamp(
+      'dataBZ',
+      [
+        { _id: 'bz1', bz: 'a', __localState: 'unchanged' },
+        { bz: 'neu', __localState: 'new' },
+      ],
+      future,
+    );
+
+    const result = syncLoadedYearResources({
+      vorgabenU,
+      resources: {
+        BZ: [
+          { _id: 'bz1', bz: 'a' },
+          { _id: 'bz2', bz: 'neu' },
+        ],
+        ...(leereRessourcen as object),
+      } as never,
+      serverTimestamps: baseServerTimestamps,
+    });
+
+    expect(result.vorhanden).toHaveLength(0);
+    const rows = result.rows.BZ as unknown as { _id?: string; bz: string; __localState?: string }[];
+    expect(rows).toHaveLength(2);
+    expect(rows.find(row => row.bz === 'neu')).toMatchObject({ _id: 'bz2', __localState: 'unchanged' });
+  });
+});

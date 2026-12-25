@@ -215,17 +215,21 @@ export class Rows<T extends CustomTableTypes> {
    * @param failedRows - Schlüssel (`getRowKey()`) der Zeilen, deren Save fehlgeschlagen ist.
    * @param includedRows - Schlüssel-Snapshot aus `getChangeRows()` vor dem Request. Nur diese
    *   Zeilen werden committet/entfernt (AutoSave-Commit-Race); ohne Angabe alle.
+   * @param editedRows - Schlüssel der Zeilen, die sich seit dem Senden geändert haben. Sie übernehmen die
+   *   `_id`, bleiben aber `modified`, damit die neuere Eingabe beim nächsten Lauf gesendet wird.
    */
   commitChanges(
     createdIds?: ReadonlyMap<string, string>,
     failedRows: ReadonlySet<string> = new Set<string>(),
     includedRows?: ReadonlySet<string>,
+    editedRows?: ReadonlySet<string>,
   ): void {
     this.CustomTable.dispatch({
       type: 'COMMIT_CHANGES',
       createdIds,
       failedRowKeys: failedRows,
       includedRowKeys: includedRows,
+      editedRowKeys: editedRows,
     });
     this.CustomTable.drawRows();
   }
@@ -237,17 +241,20 @@ export class Rows<T extends CustomTableTypes> {
    * @param createdIds - `getRowKey()` der neuen Zeile -> vom Backend vergebene `_id`.
    * @param failedRows - Schlüssel (`getRowKey()`) der Zeilen, deren Save fehlgeschlagen ist.
    * @param includedRows - Schlüssel-Snapshot aus `getChangeRows()` vor dem Request; ohne Angabe alle.
+   * @param editedRows - Schlüssel der Zeilen, die sich seit dem Senden geändert haben (siehe `commitChanges`).
    */
   commitAutoSave(
     createdIds?: ReadonlyMap<string, string>,
     failedRows: ReadonlySet<string> = new Set<string>(),
     includedRows?: ReadonlySet<string>,
+    editedRows?: ReadonlySet<string>,
   ): void {
     this.CustomTable.dispatch({
       type: 'COMMIT_AUTO_SAVE',
       createdIds,
       failedRowKeys: failedRows,
       includedRowKeys: includedRows,
+      editedRowKeys: editedRows,
     });
     this.CustomTable.drawRows();
   }

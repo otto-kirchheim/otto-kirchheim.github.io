@@ -102,6 +102,8 @@ export function restoreRowRecord<T extends CustomTableTypes>(
  * @param createdIds - `getRowKey()` der neuen Zeile -> vom Backend vergebene `_id`.
  * @param failedRowKeys - `getRowKey()`-Schlüssel fehlgeschlagener Zeilen.
  * @param includedRowKeys - Snapshot der zu committenden Zeilen; `undefined` = alle.
+ * @param editedRowKeys - Zeilen, die sich seit dem Senden geändert haben. Der Server kennt nur den gesendeten
+ *   Stand: sie übernehmen die `_id`, bleiben aber `modified`, sonst ginge die neuere Eingabe verloren.
  * @returns Neues Zeilen-Array.
  */
 function commitCreateAndUpdate<T extends CustomTableTypes>(
@@ -109,6 +111,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
   createdIds: ReadonlyMap<string, string> | undefined,
   failedRowKeys: ReadonlySet<string>,
   includedRowKeys: ReadonlySet<string> | undefined,
+  editedRowKeys: ReadonlySet<string> | undefined,
 ): RowRecord<T>[] {
   // Inhaltsgleiche `new`-Zeilen (z. B. versehentlich doppelt angelegt) kann das Backend auf
   // dasselbe Dokument deduplizieren (`findExactDuplicate`) und beiden dieselbe `_id` zurückgeben.
@@ -138,6 +141,18 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
           if (usedIds.has(newId)) return null;
           usedIds.add(newId);
           const cells = { ...row.cells, _id: newId } as T;
+          if (editedRowKeys?.has(rowKey)) {
+            return {
+              ...row,
+              _id: newId,
+              cells,
+              _state: 'modified' as RowState,
+              _errorState: undefined,
+              _errorMessage: null,
+              _clientRequestId: undefined,
+              _originalCells: undefined,
+            };
+          }
           return {
             ...row,
             _id: newId,
@@ -150,7 +165,7 @@ function commitCreateAndUpdate<T extends CustomTableTypes>(
           };
         }
         case 'modified':
-          if (!inBatch || failedRowKeys.has(getRowKey(row))) return row;
+          if (!inBatch || failedRowKeys.has(getRowKey(row)) || editedRowKeys?.has(getRowKey(row))) return row;
           return {
             ...row,
             _state: 'unchanged' as RowState,
@@ -277,7 +292,13 @@ export function tableReducer<T extends CustomTableTypes>(
       };
 
     case 'COMMIT_CHANGES': {
-      const rows = commitCreateAndUpdate(state.rows, action.createdIds, action.failedRowKeys, action.includedRowKeys);
+      const rows = commitCreateAndUpdate(
+        state.rows,
+        action.createdIds,
+        action.failedRowKeys,
+        action.includedRowKeys,
+        action.editedRowKeys,
+      );
       const filtered = rows.filter(row => {
         if (getEffectiveRowState(row) !== 'deleted') return true;
         if (action.failedRowKeys.has(getRowKey(row))) return true;
@@ -289,7 +310,13 @@ export function tableReducer<T extends CustomTableTypes>(
     case 'COMMIT_AUTO_SAVE':
       return {
         ...state,
-        rows: commitCreateAndUpdate(state.rows, action.createdIds, action.failedRowKeys, action.includedRowKeys),
+        rows: commitCreateAndUpdate(
+          state.rows,
+          action.createdIds,
+          action.failedRowKeys,
+          action.includedRowKeys,
+          action.editedRowKeys,
+        ),
       };
 
     case 'SYNC_CELLS_SILENTLY':

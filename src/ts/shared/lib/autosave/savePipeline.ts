@@ -38,11 +38,14 @@ export function findTable<T extends CustomTableTypes>(id: string): CustomTable<T
  * @param resource - Ressource der Tabelle.
  * @param table - Zieltabelle.
  * @param result - Bulk-Antwort mit `created`/`updated`.
+ * @param skipIds - `_id`s von Zeilen, die der Nutzer seit dem Senden weiter bearbeitet hat; ihre Zellen bleiben
+ *   unangetastet (die Serverantwort kennt nur den gesendeten Stand).
  */
 export function applyServerRowsToTable(
   resource: Exclude<TResourceKey, 'settings'>,
   table: CustomTable<CustomTableTypes>,
   result: { created?: unknown[]; updated?: unknown[] },
+  skipIds: ReadonlySet<string> = new Set<string>(),
 ): void {
   const serverRowsById = new Map<string, CustomTableTypes>();
 
@@ -57,7 +60,7 @@ export function applyServerRowsToTable(
   });
 
   table.rows.syncCellsSilently(row => {
-    if (!row._id) return null;
+    if (!row._id || skipIds.has(row._id)) return null;
     return serverRowsById.get(row._id) ?? null;
   });
 

@@ -2,6 +2,17 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-25 (266)
+
+### fix (Sync: zeilenweiser Abgleich, Eingabe waehrend des Speicherns)
+
+- Der Abgleich beim Laden vergleicht Zeilen per `_id` statt nur die Anzahl pro Monat. Unterschiede bei gleicher Anzahl
+  (eine andere Zeile hier, eine andere dort) fallen jetzt auf; der Dialog nennt "nur lokal"/"nur auf dem Server".
+  Offene lokale Loeschungen gelten nicht mehr als Unterschied.
+- Lokal neue Zeilen, die der Server inhaltlich schon hat (Antwort ging verloren), uebernehmen dessen `_id` ohne Dialog.
+- Wer eine Zeile bearbeitet, waehrend ihr Speichern noch laeuft, verliert die Eingabe nicht mehr: die Zeile bleibt
+  `modified` (neue Zeilen uebernehmen die `_id`), die Serverantwort ueberschreibt ihre Zellen nicht.
+
 ## 2026-12-25 (265)
 
 ### fix (Sync: "Lokale Daten behalten" und "Vergleichen" uebernahmen lokale Eintraege nicht)

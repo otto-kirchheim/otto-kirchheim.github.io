@@ -243,6 +243,8 @@ export type TableAction<T extends CustomTableTypes> =
       createdIds?: ReadonlyMap<string, string>;
       failedRowKeys: ReadonlySet<string>;
       includedRowKeys?: ReadonlySet<string>;
+      /** `getRowKey()` der Zeilen, die sich seit dem Senden geändert haben: bleiben `modified`. */
+      editedRowKeys?: ReadonlySet<string>;
     }
   | {
       type: 'COMMIT_AUTO_SAVE'; // Rows.commitAutoSave()
@@ -250,6 +252,8 @@ export type TableAction<T extends CustomTableTypes> =
       createdIds?: ReadonlyMap<string, string>;
       failedRowKeys: ReadonlySet<string>;
       includedRowKeys?: ReadonlySet<string>;
+      /** `getRowKey()` der Zeilen, die sich seit dem Senden geändert haben: bleiben `modified`. */
+      editedRowKeys?: ReadonlySet<string>;
     }
   | { type: 'SYNC_CELLS_SILENTLY'; transform: (row: RowRecord<T>) => T | null } // Rows.syncCellsSilently()
   | { type: 'PATCH_CELLS_AS_MODIFIED'; transform: (row: RowRecord<T>) => T | null } // Rows.patchCellsAsModified()

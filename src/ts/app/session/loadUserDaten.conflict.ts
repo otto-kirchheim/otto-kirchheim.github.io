@@ -49,6 +49,21 @@ export function groupUnterschiedeByResource(vorhanden: UnterschiedNachMonat[]): 
 }
 
 /**
+ * Nennt, welche Zeilen abweichen: "nur lokal" und "nur Server". Bei gleicher Anzahl lokal/Server ist das der
+ * einzige Hinweis, worin der Unterschied besteht.
+ *
+ * @param unterschied - Unterschied eines Monats.
+ * @returns Text mit führendem Leerzeichen; leer, wenn nichts abweicht.
+ */
+function buildAbweichungText(unterschied: UnterschiedNachMonat): string {
+  const teile = [
+    unterschied.nurLokal > 0 ? `${unterschied.nurLokal} nur lokal` : '',
+    unterschied.nurServer > 0 ? `${unterschied.nurServer} nur auf dem Server` : '',
+  ].filter(Boolean);
+  return teile.length > 0 ? ` – ${teile.join(', ')}` : '';
+}
+
+/**
  * Baut den HTML-Text des Konfliktdialogs: je Ressource die Monate mit lokalem und Serverwert.
  * Sortiert die Listen in `grouped` dabei nach Monat (in place).
  *
@@ -66,7 +81,7 @@ export function buildUnterschiedeMessage(grouped: Map<string, UnterschiedNachMon
               .month(unterschied.monat - 1)
               .format(
                 'MMM',
-              )}: <strong>${unterschied.lokal}</strong> (lokal) → <strong>${unterschied.server}</strong> (Server)`,
+              )}: <strong>${unterschied.lokal}</strong> (lokal) → <strong>${unterschied.server}</strong> (Server)${buildAbweichungText(unterschied)}`,
         )
         .join('<br/>');
 

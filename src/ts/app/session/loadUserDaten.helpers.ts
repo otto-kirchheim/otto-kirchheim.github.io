@@ -141,6 +141,107 @@ export function countByMonth(rows: unknown, storageName: TStorageData): Map<numb
   return monthCount;
 }
 
+/** Zeilenweiser Unterschied einer Ressource in einem Monat (lokal gegen Server, per `_id`). */
+export interface MonatsUnterschied {
+  /** Lokal bekannte Zeilen (mit `_id`, ohne Pending-New/-Deleted). */
+  lokal: number;
+  /** Zeilen auf dem Server (mit `_id`). */
+  server: number;
+  /** Lokale Zeilen, deren `_id` der Server nicht kennt. */
+  nurLokal: number;
+  /** Serverzeilen, deren `_id` lokal fehlt (auch nicht als Pending-Delete). */
+  nurServer: number;
+}
+
+/**
+ * Vergleicht lokale und Serverzeilen je Monat anhand der `_id` -- nicht nur anhand der Anzahl, damit auch
+ * "eine Zeile hier, eine andere dort" bei gleicher Anzahl auffällt. Lokale Pending-New-Zeilen (noch ohne Id)
+ * und Pending-Deletes (Server kennt sie noch, der Nutzer hat sie bewusst gelöscht) zählen nicht als Unterschied.
+ * Monat 0 sammelt Zeilen ohne erkennbaren Monat.
+ *
+ * @param localData - Lokale Rohdaten der Ressource.
+ * @param serverData - Serverseitige Rohdaten der Ressource.
+ * @param storageName - Storage-Key der Ressource (bestimmt die Monatsermittlung).
+ * @returns Nur Monate mit mindestens einem Unterschied (`nurLokal` oder `nurServer`).
+ */
+export function diffByMonth(
+  localData: unknown,
+  serverData: unknown,
+  storageName: TStorageData,
+): Map<number, MonatsUnterschied> {
+  const resource = resourceByStorageKey(storageName);
+  const monthOf = (row: unknown): number => {
+    const m = resource?.monatOf(row) ?? -1;
+    return m > 0 ? m : 0;
+  };
+  const idOf = (row: unknown): string => (row as { _id: string })._id;
+
+  const localRows = normalizeRows<unknown>(localData).filter(row => row && typeof row === 'object');
+  const serverRows = normalizeRows<unknown>(serverData).filter(hasStringId);
+
+  const localIds = new Set(localRows.filter(hasStringId).map(idOf));
+  const serverIds = new Set(serverRows.map(idOf));
+
+  const result = new Map<number, MonatsUnterschied>();
+  const bucket = (month: number): MonatsUnterschied => {
+    let entry = result.get(month);
+    if (!entry) {
+      entry = { lokal: 0, server: 0, nurLokal: 0, nurServer: 0 };
+      result.set(month, entry);
+    }
+    return entry;
+  };
+
+  for (const row of localRows) {
+    const state = (row as Record<string, unknown>).__localState;
+    if (state === 'deleted' || state === 'new' || !hasStringId(row)) continue;
+    const entry = bucket(monthOf(row));
+    entry.lokal += 1;
+    if (!serverIds.has(idOf(row))) entry.nurLokal += 1;
+  }
+
+  for (const row of serverRows) {
+    const entry = bucket(monthOf(row));
+    entry.server += 1;
+    if (!localIds.has(idOf(row))) entry.nurServer += 1;
+  }
+
+  for (const [month, entry] of result) {
+    if (entry.nurLokal === 0 && entry.nurServer === 0) result.delete(month);
+  }
+  return result;
+}
+
+/**
+ * Hängt die Server-Id an lokal neue Zeilen (`__localState: 'new'`, ohne `_id`), die der Server inhaltlich schon
+ * hat -- typisch: der Server hat gespeichert, die Antwort ging verloren. Pro Serverzeile höchstens eine
+ * lokale Zeile; Serverzeilen, deren Id lokal schon vorkommt, bleiben außen vor.
+ *
+ * @param localRows - Lokale Rohzeilen (Array wird nicht verändert).
+ * @param serverRows - Serverseitige Rohzeilen.
+ * @returns Neues Array; übernommene Zeilen tragen den Serverinhalt samt `_id` und `__localState: 'unchanged'`.
+ */
+export function adoptServerIdsForPendingNewRows<T>(localRows: T[], serverRows: unknown[]): T[] {
+  const knownLocalIds = new Set(localRows.filter(hasStringId).map(row => (row as unknown as { _id: string })._id));
+  const freeBySignature = new Map<string, unknown[]>();
+  for (const row of serverRows) {
+    if (!hasStringId(row) || knownLocalIds.has((row as { _id: string })._id)) continue;
+    const signature = serializeRowWithoutMeta(row);
+    const queue = freeBySignature.get(signature) ?? [];
+    queue.push(row);
+    freeBySignature.set(signature, queue);
+  }
+  if (freeBySignature.size === 0) return localRows;
+
+  return localRows.map(row => {
+    if (!row || typeof row !== 'object' || hasStringId(row)) return row;
+    if ((row as Record<string, unknown>).__localState !== 'new') return row;
+    const match = freeBySignature.get(serializeRowWithoutMeta(row))?.shift();
+    if (!match) return row;
+    return { ...(match as Record<string, unknown>), __localState: 'unchanged' } as T;
+  });
+}
+
 /**
  * Prüft, ob eine Zeile zum Monat gehört.
  *

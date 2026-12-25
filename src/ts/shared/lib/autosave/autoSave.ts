@@ -18,7 +18,7 @@ import type { TStorageData } from '../storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
 import mergeVisibleResourceRows from '@/shared/lib/ressource/mergeVisibleResourceRows';
 import { resourceDef, resourceKeys, storageKeyOf, tableIdOf } from '@/shared/lib/ressource/resourceConfig';
-import { mapCreatedIdsByClientRequestId, mapCreatedIdsByContent } from './changeTracking';
+import { mapCreatedIdsByClientRequestId, mapCreatedIdsByContent, stableSerialize } from './changeTracking';
 import { applyServerRowsToTable, collectRowErrorMatches, findTable, sendBulk } from './savePipeline';
 import {
   buildRowLabel,
@@ -410,6 +410,13 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
   const changeRows = table.rows.getChangeRows(includeDeletes);
   const includedRows = new Set([...changeRows.create, ...changeRows.update, ...changeRows.delete].map(getRowKey));
 
+  // Gesendeter Zellenstand je Zeile: Der Server kennt nur diesen. Hat der Nutzer eine Zeile waehrend des
+  // Requests weiter bearbeitet, darf weder der Commit sie als gespeichert markieren noch die Serverantwort
+  // ihre Zellen ueberschreiben.
+  const sentCells = new Map(
+    [...changeRows.create, ...changeRows.update].map(row => [getRowKey(row), stableSerialize(row.cells)] as const),
+  );
+
   setStatus(resource, 'saving');
 
   const monat = Storage.get<number>('Monat', { check: true });
@@ -435,10 +442,20 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
     );
     const failedRows = new Set(rowErrorMatches.map(entry => getRowKey(entry.row)));
 
-    if (includeDeletes) table.rows.commitChanges(createdIds, failedRows, includedRows);
-    else table.rows.commitAutoSave(createdIds, failedRows, includedRows);
+    const editedRows = new Set<string>();
+    const editedIds = new Set<string>();
+    for (const row of [...changeRows.create, ...changeRows.update]) {
+      const key = getRowKey(row);
+      if (failedRows.has(key) || stableSerialize(row.cells) === sentCells.get(key)) continue;
+      editedRows.add(key);
+      const id = createdIds.get(key) ?? row._id;
+      if (id) editedIds.add(id);
+    }
 
-    applyServerRowsToTable(resource, table, result);
+    if (includeDeletes) table.rows.commitChanges(createdIds, failedRows, includedRows, editedRows);
+    else table.rows.commitAutoSave(createdIds, failedRows, includedRows, editedRows);
+
+    applyServerRowsToTable(resource, table, result, editedIds);
 
     markErrorRows(table, rowErrorMatches, result.errors);
 

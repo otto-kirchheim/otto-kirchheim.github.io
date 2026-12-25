@@ -4,7 +4,8 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import type { LoadedYearData } from '@/shared/api/apiService';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
 import {
-  countByMonth,
+  adoptServerIdsForPendingNewRows,
+  diffByMonth,
   healUnchangedRowsAgainstServer,
   normalizeRows,
   shouldRepairMissingIds,
@@ -17,6 +18,10 @@ export interface UnterschiedNachMonat {
   monat: number;
   lokal: number;
   server: number;
+  /** Lokale Zeilen, die der Server nicht kennt. */
+  nurLokal: number;
+  /** Serverzeilen, die lokal fehlen. */
+  nurServer: number;
 }
 
 interface SyncLoadedYearResourcesParams {
@@ -39,7 +44,7 @@ interface SyncLoadedYearResourcesResult {
  * Gleicht die vom Server geladenen Jahresdaten je Ressource mit dem lokalen Storage ab:
  * Serverdaten ersetzen lokale, wenn diese fehlen, älter sind oder nur Ids nachzutragen sind
  * und keine ungesyncten Änderungen vorliegen; sonst bleiben die lokalen Daten. Weichen bei
- * monatsbezogenen Ressourcen die Zeilenzahlen ab, werden die Unterschiede je Monat gesammelt.
+ * monatsbezogenen Ressourcen die Zeilen (per `_id`) ab, werden die Unterschiede je Monat gesammelt.
  * Bei Jahreswechsel gehören lokale Daten zum Vorjahr, dann gewinnt immer der Server.
  *
  * @param params - Serverdaten je Ressource, Server-Zeitstempel und Jahreswechsel-Flag.
@@ -112,33 +117,23 @@ export function syncLoadedYearResources({
     }
 
     if (localData !== undefined && resourceByStorageKey(storageName)) {
+      // Lokal neue Zeilen, die der Server schon hat (Antwort ging verloren), bekommen die Server-Id statt
+      // als Unterschied zu gelten.
       const localRows = normalizeRows<unknown>(localData);
-      const serverRows = normalizeRows<unknown>(serverData);
-      if (localRows.length !== serverRows.length) {
-        const vorhandenBefore = vorhanden.length;
-        const localByMonth = countByMonth(localData as unknown[], storageName);
-        const serverByMonth = countByMonth(serverData as unknown[], storageName);
-        const allMonths = new Set([...localByMonth.keys(), ...serverByMonth.keys()]);
+      const adopted = adoptServerIdsForPendingNewRows(localRows, normalizeRows<unknown>(serverData));
+      if (adopted.some((row, index) => row !== localRows[index])) {
+        localData = adopted as T;
+        Storage.set(storageName, adopted);
+      }
 
-        allMonths.forEach(m => {
-          const localCount = localByMonth.get(m) ?? 0;
-          const serverCount = serverByMonth.get(m) ?? 0;
-          if (localCount !== serverCount) {
-            vorhanden.push({
-              beschreibung,
-              monat: m,
-              lokal: localCount,
-              server: serverCount,
-            });
-          }
-        });
-
-        // dataServer nur setzen wenn die Zählung echte Unterschiede ergab — ein reiner
-        // Längenunterschied durch Pending-New-Rows (ohne _id) ist kein Konflikt.
-        if (vorhanden.length > vorhandenBefore) {
-          const resource = resourceByStorageKey(storageName);
-          if (resource) (dataServer as Record<string, unknown>)[resource.key] = serverData;
+      // Zeilenweise per `_id`, nicht per Anzahl: auch "eine andere Zeile bei gleicher Anzahl" ist ein Unterschied.
+      const unterschiede = diffByMonth(localData, serverData, storageName);
+      if (unterschiede.size > 0) {
+        for (const [monat, unterschied] of unterschiede) {
+          vorhanden.push({ beschreibung, monat, ...unterschied });
         }
+        const resource = resourceByStorageKey(storageName);
+        if (resource) (dataServer as Record<string, unknown>)[resource.key] = serverData;
       }
     }
 
