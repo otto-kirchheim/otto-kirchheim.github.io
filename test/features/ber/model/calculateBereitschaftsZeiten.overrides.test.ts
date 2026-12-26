@@ -81,12 +81,12 @@ describe('calculateBereitschaftsZeiten – schichtenOverrides werden genutzt', (
     expect(mit).not.toBe(false);
     if (!ohne || !mit) throw new Error('Berechnung lieferte false');
 
-    // Ohne Override endet die Nacht 06:15 → Bereitschaft beginnt dort, nie um 05:00.
-    expect(ohne.some(r => dayjs(r.Beginn).format('HH:mm') === '05:00')).toBe(false);
+    // Ohne Override endet die Nacht 06:15 → Bereitschaft beginnt dort.
+    expect(beginnZeiten(ohne)).toContain('06:15');
 
-    // Mit Override endet die Nacht 05:00 (Bereitschafts-Beginn) und die Pause-Vorgabe ist 60.
-    const mitRow = mit.find(r => dayjs(r.Beginn).format('HH:mm') === '05:00');
-    expect(mitRow).toBeDefined();
+    // Mit Override endet die Nacht 05:00 → 10 h Ruhezeit, Bereitschaft ab 15:00 mit der Pause-Vorgabe 60.
+    expect(beginnZeiten(mit)).not.toContain('05:00');
+    const mitRow = mit.find(r => dayjs(r.Beginn).format('YYYY-MM-DD HH:mm') === '2026-03-03 15:00');
     expect(mitRow?.Pause).toBe(60);
   });
 
@@ -120,9 +120,90 @@ describe('calculateBereitschaftsZeiten – schichtenOverrides werden genutzt', (
     if (!mit) throw new Error('Berechnung lieferte false');
 
     const zeiten = mit.map(r => dayjs(r.Beginn).format('YYYY-MM-DD HH:mm'));
-    // Die am Do endende Nacht (= Mi-Nacht) endet 05:00 → Bereitschaft beginnt dort; keine Nacht endet 06:15.
-    expect(zeiten).toContain('2026-03-05 05:00');
-    expect(mit.some(r => dayjs(r.Beginn).format('HH:mm') === '06:15')).toBe(false);
+    // Die am Do endende Nacht (= Mi-Nacht) endet 05:00 → Bereitschaft nach 10 h Ruhezeit; keine Nacht endet 06:15.
+    expect(zeiten).toContain('2026-03-05 15:00');
+    expect(beginnZeiten(mit)).not.toContain('05:00');
+    expect(beginnZeiten(mit)).not.toContain('06:15');
+  });
+
+  it('Ruhezeit nach abweichendem Nachtende am Wochenende: Bereitschaft erst ab So 15:00', () => {
+    Storage.set('VorgabenU', {
+      Arbeitszeit: {
+        frueh: { aktiv: true, default: { beginn: '07:00', ende: '15:45', pause: 30 } },
+        spaet: { aktiv: false, default: { beginn: '14:00', ende: '22:00', pause: 30 } },
+        nacht: {
+          aktiv: true,
+          default: { beginn: '19:45', ende: '06:15', pause: 45 },
+          regelarbeitstage: [1, 2, 3, 4, 5, 6, 7],
+        },
+        sonder: { aktiv: false, beginn: '20:15', ende: '07:00', pause: 20 },
+        fahrzeit: '00:00',
+      },
+      Pers: { Bundesland: 'HE' },
+    } as unknown as IVorgabenU);
+
+    // Nächte Fr, Sa, So (2026-03-06 bis 2026-03-09); die Sa-Nacht endet abweichend So 05:00.
+    const result = calculateBereitschaftsZeiten(
+      dayjs('2026-03-06T16:00:00'),
+      dayjs('2026-03-09T17:00:00'),
+      dayjs('2026-03-06T19:45:00'),
+      dayjs('2026-03-09T06:15:00'),
+      true,
+      false,
+      false,
+      [],
+      { nacht: { overrides: { 6: { ende: '05:00' } } } },
+    );
+
+    if (!result) throw new Error('Berechnung lieferte false');
+    const zeiten = result.map(r => dayjs(r.Beginn).format('YYYY-MM-DD HH:mm'));
+    expect(zeiten).toContain('2026-03-08 15:00');
+    expect(zeiten.filter(z => z >= '2026-03-08 05:00' && z < '2026-03-08 15:00')).toEqual([]);
+  });
+
+  it('abweichendes Nachtende wirkt wie dieselbe Zeit als Standard (mehrere Werktagsnächte)', () => {
+    const vorgaben = (ende: string): void => {
+      Storage.set('VorgabenU', {
+        Arbeitszeit: {
+          frueh: { aktiv: true, default: { beginn: '07:00', ende: '15:45', pause: 30 } },
+          spaet: { aktiv: false, default: { beginn: '14:00', ende: '22:00', pause: 30 } },
+          nacht: { aktiv: true, default: { beginn: '19:45', ende, pause: 45 }, regelarbeitstage: [1, 2, 3, 4] },
+          sonder: { aktiv: false, beginn: '20:15', ende: '07:00', pause: 20 },
+          fahrzeit: '00:00',
+        },
+        Pers: { Bundesland: 'HE' },
+      } as unknown as IVorgabenU);
+    };
+    const bAnf = dayjs('2026-03-02T06:00:00');
+    const bEnd = dayjs('2026-03-06T17:00:00');
+    const nAnf = dayjs('2026-03-02T19:45:00');
+
+    vorgaben('05:00');
+    const alsStandard = calculateBereitschaftsZeiten(
+      bAnf,
+      bEnd,
+      nAnf,
+      dayjs('2026-03-06T05:00:00'),
+      true,
+      false,
+      false,
+      [],
+    );
+    vorgaben('06:15');
+    const alsOverride = calculateBereitschaftsZeiten(
+      bAnf,
+      bEnd,
+      nAnf,
+      dayjs('2026-03-06T06:15:00'),
+      true,
+      false,
+      false,
+      [],
+      { nacht: { default: { beginn: '19:45', ende: '05:00', pause: 45 } } },
+    );
+
+    expect(alsStandard).not.toBe(false);
+    expect(alsOverride).toEqual(alsStandard);
   });
 
   it('berücksichtigt Sonderschicht-Zeiten nur im gewählten Zeitraum', () => {

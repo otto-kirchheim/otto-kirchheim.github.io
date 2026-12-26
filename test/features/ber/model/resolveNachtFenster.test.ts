@@ -105,7 +105,8 @@ describe('Nacht-Fenster im Dialog und in der Berechnung', () => {
     const zeiten = daten.flatMap(z => [z.Beginn, z.Ende]).map(z => dayjs(z).format('dd HH:mm'));
 
     expect(zeiten).toContain('So 22:00'); // Sonntagnacht beginnt spaeter
-    expect(zeiten).toContain('Di 05:00'); // Montagnacht endet frueher
+    expect(zeiten).toContain('Di 15:00'); // Montagnacht endet 05:00, danach 10 h Ruhezeit
+    expect(zeiten).not.toContain('Di 05:00');
     expect(zeiten).toContain('Mo 19:45'); // uebrige Naechte: Standardzeit
   });
 });

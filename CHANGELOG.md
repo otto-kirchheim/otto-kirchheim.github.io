@@ -2,6 +2,16 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (277)
+
+### fix (Bereitschaft: 10 h Ruhezeit nach jeder Nachtschicht)
+
+- Die Ruhezeit galt nur nach Naechten, deren Ende der Uhrzeit des eingetragenen Nacht-Endes entsprach. Bei abweichenden
+  Nachtzeiten einzelner Wochentage begann die Bereitschaft direkt am Schichtende (z. B. So 05:00 statt So 15:00).
+- Auswirkung an Werktagen: endet eine Nacht abweichend um 05:00 vor einer Fruehschicht, entfaellt 05:00–07:00, die
+  Fruehschicht wird durch die Ruhezeit ersetzt und die Bereitschaft beginnt um 15:00 (bisher 05:00 und 15:45). So war es
+  schon, wenn 05:00 das Standard-Ende ist. Bereits angelegte Zeitraeume werden nicht korrigiert.
+
 ## 2026-12-26 (276)
 
 ### fix (Bereitschafts-Voreinstellungen: Nachtbeginn am Sonntag)

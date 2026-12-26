@@ -135,7 +135,7 @@ describe('Bereitschaftseingaben - verschiedene Overrides', () => {
     expect(beginZeiten(mit)).toContain('23:30');
   });
 
-  it('Nacht-Override verschiebt den Beginn von 06:15 auf 05:00 und uebernimmt Pause', () => {
+  it('Nacht-Override mit Ende 05:00: 10 h Ruhezeit, Bereitschaft ab 15:00 mit Override-Pause', () => {
     const ohne = runCase({ nacht: true, spaet: false, sonder: false });
     const mit = runCase(
       { nacht: true, spaet: false, sonder: false },
@@ -143,8 +143,8 @@ describe('Bereitschaftseingaben - verschiedene Overrides', () => {
     );
 
     expect(beginZeiten(ohne)).toContain('06:15');
-    expect(beginZeiten(mit)).toContain('05:00');
-    expect(mit.find(row => dayjs(row.Beginn).format('HH:mm') === '05:00')?.Pause).toBe(60);
+    expect(beginZeiten(mit)).not.toContain('05:00');
+    expect(mit.find(row => dayjs(row.Beginn).format('HH:mm') === '15:00')?.Pause).toBe(60);
   });
 
   it('Sonder-Override (Runtime) verschiebt den Beginn von 07:00 auf 08:00', () => {

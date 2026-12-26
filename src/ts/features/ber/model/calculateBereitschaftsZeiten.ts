@@ -366,24 +366,21 @@ export default function calculateBereitschaftsZeiten(
     const aktuelleSchicht = kombinierteSchichten[i];
     const nächsteSchicht = kombinierteSchichten[i + 1];
 
-    // Ruhezeit nach Nachtschichtende: dort entsteht kein BZ; die nächste Schicht rückt auf `RUHE_ZEIT` Stunden
-    // nach dem Ende (nur bei mehr als 1 h Abstand zur übernächsten bzw. nächsten Schicht).
+    // Ruhezeit nach jeder Nachtschicht (auch mit abweichendem Ende): dort entsteht kein BZ; die nächste Schicht rückt
+    // auf `RUHE_ZEIT` Stunden nach dem Ende (nur bei mehr als 1 h Abstand zur übernächsten bzw. nächsten Schicht).
     if (
       nacht &&
-      nachtEnde &&
-      aktuelleSchicht.ende.hour() === nachtEnde.hour() &&
-      aktuelleSchicht.ende.minute() === nachtEnde.minute() &&
+      (nachtSchichten.includes(aktuelleSchicht) ||
+        (aktuelleSchicht.ende.hour() === nachtEnde.hour() && aktuelleSchicht.ende.minute() === nachtEnde.minute())) &&
       (
         (nächsteSchicht.beginn.hour() === B_WECHSEL_STUNDE
           ? kombinierteSchichten[i + 2]?.beginn
           : nächsteSchicht.beginn) ?? nächsteSchicht.beginn
       ).diff(aktuelleSchicht.ende, 'hour') > 1
     ) {
-      kombinierteSchichten[i + 1].beginn = kombinierteSchichten[i + 1].ende = aktuelleSchicht.ende.add(
-        RUHE_ZEIT,
-        'hour',
-      );
-      kombinierteSchichten[i + 1].pause = aktuelleSchicht.pause;
+      // Neues Objekt: eine verschobene Nachtschicht darf nicht erneut als Nacht zählen (doppelte Ruhezeit).
+      const ruheEnde = aktuelleSchicht.ende.add(RUHE_ZEIT, 'hour');
+      kombinierteSchichten[i + 1] = { beginn: ruheEnde, ende: ruheEnde, pause: aktuelleSchicht.pause };
       continue;
     }
 
