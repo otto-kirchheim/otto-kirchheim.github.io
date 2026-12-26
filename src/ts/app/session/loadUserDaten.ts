@@ -5,7 +5,13 @@ import { generateEingabeMaskeEinstellungen } from '@/pages/einstellungen/model';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomHTMLTableElement } from '@/types';
 import { isRowInMonat, resourceDefs } from '@/shared/lib/ressource/resourceConfig';
-import { cancelAllPending, flushAll, isAutoSaveEnabled, setAutoSaveEnabled } from '@/shared/lib/autosave/autoSave';
+import {
+  cancelAllPending,
+  flushAll,
+  flushResource,
+  isAutoSaveEnabled,
+  setAutoSaveEnabled,
+} from '@/shared/lib/autosave/autoSave';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
 import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
@@ -118,6 +124,12 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     showConflictReviewBanner(mount, resources, onSave);
   };
 
+  /** Sendet den lokalen Stand; `flushAll` erfasst nur Tabellen, das Profil braucht bei Konflikt einen eigenen Aufruf. */
+  const speichereLokaleDaten = async (): Promise<void> => {
+    await flushAll();
+    if (dataServer.vorgabenU) await flushResource('settings');
+  };
+
   const willkommen = document.querySelector<HTMLHeadingElement>('#Willkommen');
   if (willkommen) {
     willkommen.textContent = `Hallo, ${vorgabenU.Pers.Vorname}.`;
@@ -166,7 +178,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
 
             Storage.remove('dataServer');
             gibAutoSaveFrei();
-            await flushAll();
+            await speichereLokaleDaten();
             clearLoading('btnAuswaehlen');
             buttonDisable(false);
           },
@@ -184,7 +196,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
             showReviewBanner(buildReviewResources(grouped), async () => {
               gibAutoSaveFrei();
               buttonDisable(false);
-              await flushAll();
+              await speichereLokaleDaten();
             });
 
             Storage.remove('dataServer');

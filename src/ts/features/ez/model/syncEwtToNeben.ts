@@ -11,6 +11,7 @@ export default function syncNebengeldTimesFromEwtRows(updatedEwtRows: IDatenEWT[
     storageKey: 'dataN',
     tableId: 'tableN',
     resource: 'N',
-    deriveFields: ewt => ({ Beginn: ewt.beginE as string, Ende: ewt.endeE as string }),
+    // Ohne Zeiten bleiben die bisherigen: Leeres lehnt der Server ab.
+    deriveFields: ewt => (ewt.beginE && ewt.endeE ? { Beginn: ewt.beginE, Ende: ewt.endeE } : {}),
   });
 }

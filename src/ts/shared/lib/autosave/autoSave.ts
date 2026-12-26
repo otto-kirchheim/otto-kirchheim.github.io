@@ -32,6 +32,7 @@ import { findOverlapBlockedRows } from './overlapGuard';
 import { getHook } from '@/shared/lib/feature/hookRegistry';
 import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import type { BulkErrorEntry } from '@/shared/api/apiFetchHelper';
+import { vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
 
 // ─── Konfiguration ───────────────────────────────────────
 
@@ -557,6 +558,7 @@ async function saveSettingsNow(): Promise<void> {
     } else {
       Storage.set('VorgabenU', result.data);
     }
+    vergissOffeneEinstellungen();
     setStatus('settings', 'saved');
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);

@@ -156,3 +156,15 @@ describe('syncNebengeldTimesFromEwtRows', () => {
     expect(setSpied).not.toHaveBeenCalled();
   });
 });
+
+describe('EWT-Tag ohne Zeiten', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('laesst die verknuepften Werte stehen', () => {
+    Storage.set('dataN', [makeN({ EWT: 'ewt-1' })]);
+
+    syncNebengeldTimesFromEwtRows([makeEwt({ _id: 'ewt-1', beginE: '', endeE: '' })]);
+
+    expect(Storage.get<IDatenN[]>('dataN', true)[0]).toMatchObject({ Beginn: '06:00', Ende: '14:00' });
+  });
+});

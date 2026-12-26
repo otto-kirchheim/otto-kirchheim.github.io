@@ -9,6 +9,7 @@ import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisab
 import EditorModalVE from './createEditorModalVE';
 import ShowModalVE from './createShowModalVE';
 import { apiFetch } from '@/shared/api/apiFetchHelper';
+import { markiereEinstellungenOffen } from '@/shared/lib/storage/offeneEinstellungen';
 
 type ProfileTemplateVorgabenBResponse = {
   template?: { VorgabenB?: Array<{ key: string; value: Record<string, unknown> }> };
@@ -197,7 +198,9 @@ export default function VorgabenBTable() {
             let vorgabenB = code ? await fetchTemplateVorgabenB(code) : null;
             if (!vorgabenB) vorgabenB = await fetchTemplateVorgabenB('muster');
             ftVE.rows.load(vorgabenB ?? Object.values(BereitschaftsEinsatzZeiträume));
+            const standVorEingabe = Storage.getTimestamp('VorgabenU');
             invokeHook('pre-save:settings');
+            markiereEinstellungenOffen(standVorEingabe);
           },
         },
       ],

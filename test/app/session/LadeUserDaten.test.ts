@@ -18,6 +18,7 @@ const {
   loadAllYearDataMock,
   publishEventMock,
   flushAllMock,
+  flushResourceMock,
   isAutoSaveEnabledMock,
   setAutoSaveEnabledMock,
   cancelAllPendingMock,
@@ -39,6 +40,7 @@ const {
   loadAllYearDataMock: vi.fn(),
   publishEventMock: vi.fn(),
   flushAllMock: vi.fn().mockResolvedValue(undefined),
+  flushResourceMock: vi.fn().mockResolvedValue(undefined),
   isAutoSaveEnabledMock: vi.fn().mockReturnValue(true),
   setAutoSaveEnabledMock: vi.fn(),
   cancelAllPendingMock: vi.fn(),
@@ -96,6 +98,7 @@ vi.mock('@/shared/types/api', () => ({ unwrapEnvelope: vi.fn() }));
 
 vi.mock('@/shared/lib/autosave/autoSave', () => ({
   flushAll: flushAllMock,
+  flushResource: flushResourceMock,
   isAutoSaveEnabled: isAutoSaveEnabledMock,
   setAutoSaveEnabled: setAutoSaveEnabledMock,
   cancelAllPending: cancelAllPendingMock,
@@ -1044,7 +1047,7 @@ describe('loadUserDaten', () => {
 
   describe('AutoSave waehrend des offenen Konfliktdialogs', () => {
     /** Konflikt in BZ: Server hat eine Zeile, die lokal fehlt; lokal liegt eine geaenderte Zeile (`modified`). */
-    async function ladeMitKonflikt() {
+    async function ladeMitKonflikt(profilOffen = false) {
       const loadBZ = vi.fn();
       const bzInstance = createTable('tableBZ', loadBZ);
       createTable('tableBE', vi.fn());
@@ -1077,12 +1080,17 @@ describe('loadUserDaten', () => {
         },
       };
       loadAllYearDataMock.mockResolvedValue(loaded);
-      storageCheckMock.mockImplementation((key: string) =>
-        ['dataBZ', 'VorgabenU', 'dataBE', 'dataE', 'dataN'].includes(key),
+      storageCheckMock.mockImplementation(
+        (key: string) =>
+          ['dataBZ', 'VorgabenU', 'dataBE', 'dataE', 'dataN'].includes(key) ||
+          (profilOffen && key === 'VorgabenUOffen'),
       );
       storageGetMock.mockImplementation((key: string) => {
         if (key === 'dataBZ') return localBZ;
-        if (key === 'VorgabenU') return loaded.vorgabenU;
+        // Offene Profil-Aenderung von vor dem Server-Stand
+        if (key === 'VorgabenUOffen') return Date.parse('2025-12-01T00:00:00.000Z');
+        if (key === 'VorgabenU')
+          return profilOffen ? { ...loaded.vorgabenU, Pers: { Vorname: 'Lokal' } } : loaded.vorgabenU;
         return key.startsWith('data') ? [] : undefined;
       });
       storageGetTimestampMock.mockReturnValue(Date.parse('2026-04-01T00:00:00.000Z'));
@@ -1111,6 +1119,17 @@ describe('loadUserDaten', () => {
 
       expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(true);
       expect(setAutoSaveEnabledMock.mock.invocationCallOrder[0]).toBeLessThan(flushAllMock.mock.invocationCallOrder[0]);
+    });
+
+    it('"Lokale Daten behalten" sendet auch offene Einstellungen', async () => {
+      const { action } = await ladeMitKonflikt(true);
+      flushResourceMock.mockClear();
+
+      const message = createSnackBarMock.mock.calls.find(([c]) => c?.status === 'info')![0].message as string;
+      expect(message).toContain('auf dem Server inzwischen geändert');
+      await action('Lokale Daten behalten').function();
+
+      expect(flushResourceMock).toHaveBeenCalledWith('settings');
     });
 
     it('gibt AutoSave nicht frei, wenn der Nutzer es selbst ausgeschaltet hatte', async () => {

@@ -20,6 +20,7 @@ import saveTableDataVorgabenU from '../model/saveTableDataVorgabenU';
 import { DBButton, DBCheckbox, DBDivider, DBInfotext, DBStack } from '@db-ux/react-core-components';
 import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import { SchichtOverrideEditor } from './SchichtOverrideEditor';
+import { markiereEinstellungenOffen } from '@/shared/lib/storage/offeneEinstellungen';
 
 const SCHICHT_LABELS: Record<BereitschaftSchichtTyp, string> = {
   frueh: 'Früh',
@@ -566,6 +567,7 @@ export default function EditorModalVE(
       else row.rows.add(values);
 
       schliesseModal();
+      markiereEinstellungenOffen();
       saveTableDataVorgabenU(table);
     };
     /**

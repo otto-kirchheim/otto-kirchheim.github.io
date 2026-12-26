@@ -47,11 +47,13 @@ describe('actAs utilities', () => {
       Storage.set('dataN', []);
       Storage.set('dataEA', []);
       Storage.set('datenBerechnung', {});
+      Storage.set('VorgabenUOffen', 1);
       Storage.set('dataServer', {});
 
       clearLoadedUserResourceCache();
 
       expect(Storage.get('VorgabenU')).toBeNull();
+      expect(Storage.get('VorgabenUOffen')).toBeNull();
       expect(Storage.get('dataBZ')).toBeNull();
       expect(Storage.get('dataBE')).toBeNull();
       expect(Storage.get('dataE')).toBeNull();

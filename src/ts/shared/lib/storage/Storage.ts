@@ -26,6 +26,7 @@ enum StorageData {
   dataN = 'Daten Nebengeld',
   dataEA = 'Daten Entgeltausgleich',
   VorgabenU = 'Persönliche Daten',
+  VorgabenUOffen = 'Persönliche Daten offen',
   VorgabenGeld = 'Vorgaben Geld',
   datenBerechnung = 'Daten Berechnung',
   Jahreswechsel = 'Jahreswechsel',

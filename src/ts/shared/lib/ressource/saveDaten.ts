@@ -17,6 +17,11 @@ import { publishEvent } from '@/shared/lib/events/appEvents';
 import { featureRegistry, invokeHook } from '@/shared/lib/feature';
 import { resourceKeys } from './resourceConfig';
 import { syncFeatureTabs } from '@/shared/lib/feature/syncFeatureTabs';
+import {
+  einstellungenOffenSeit,
+  markiereEinstellungenOffen,
+  vergissOffeneEinstellungen,
+} from '@/shared/lib/storage/offeneEinstellungen';
 
 /**
  * Vergleicht zwei Einstellungsstände per JSON-Serialisierung.
@@ -76,6 +81,7 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
 
   try {
     const previousUserData = Storage.get<IVorgabenU>('VorgabenU', { check: true });
+    const standVorEingabe = Storage.getTimestamp('VorgabenU');
     const buttonResources = getButtonResources(button.id);
 
     // 1. Einstellungen aus dem Formular sammeln – entkoppelt vom Tabellen-Flush:
@@ -92,9 +98,13 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
     }
 
     const settingsStatus = getResourceStatus('settings').status;
+    // Der Merker ueberlebt Fehler und Neuladen. Der Vergleich allein reicht nicht: nach einem fehlgeschlagenen
+    // Versuch oder einem Voreinstellungs-Dialog stehen die neuen Werte schon im Storage.
+    if (userData && hasLocalSettingsChanges(previousUserData, userData)) markiereEinstellungenOffen(standVorEingabe);
     const settingsNeedsSync =
       userData !== null &&
-      (hasLocalSettingsChanges(previousUserData, userData) ||
+      (einstellungenOffenSeit() !== null ||
+        button.id === 'btnSaveEinstellungen' ||
         settingsStatus === 'pending' ||
         settingsStatus === 'error');
     const shouldMarkSavedAfterFlush: Partial<Record<TResourceKey, boolean>> = { settings: settingsNeedsSync };
@@ -134,6 +144,8 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
     } else if (profileResult?.data) {
       Storage.set('VorgabenU', profileResult.data);
     }
+
+    if (profileResult) vergissOffeneEinstellungen();
 
     // 5. Settings-Resource als gespeichert markieren, sobald sie explizit synchronisiert wurde.
     if (settingsNeedsSync) markResourceSaved('settings');

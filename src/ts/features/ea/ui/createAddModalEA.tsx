@@ -145,13 +145,15 @@ export default function createAddModalEA(tableEA: CustomTable<IDatenEA>): void {
     const tagInput = currentForm.querySelector<HTMLInputElement>('#Tag');
     const dauerInput = currentForm.querySelector<HTMLInputElement>('#Dauer');
     if (tagInput) tagInput.disabled = Boolean(selectedId);
-    if (dauerInput) dauerInput.disabled = Boolean(selectedId);
+    if (dauerInput) dauerInput.disabled = false;
     if (!selectedId) return;
     if (!dauerInput) return;
     const entry = dataE.find(day => day._id === selectedId);
     if (!entry) return;
     if (tagInput) tagInput.value = dayjs(entry.Tag).format('YYYY-MM-DD');
+    // Ohne EWT-Zeiten bleibt das Feld frei und Pflicht (deaktivierte Felder prüft der Browser nicht).
     dauerInput.value = calculateEaDauerFromEwt(entry);
+    dauerInput.disabled = dauerInput.value !== '';
   };
 
   /**

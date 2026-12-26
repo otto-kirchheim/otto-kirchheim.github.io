@@ -11,6 +11,8 @@ const {
   storageSetMock,
   storageRemoveMock,
   scheduleAutoSaveMock,
+  syncFeatureTabsMock,
+  updateTabVisibilityMock,
 } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   publishDataChangedMock: vi.fn(),
   getBereitschaftsZeitraumDatenMock: vi.fn(),
@@ -22,7 +24,12 @@ const {
   storageSetMock: vi.fn(),
   storageRemoveMock: vi.fn(),
   scheduleAutoSaveMock: vi.fn(),
+  syncFeatureTabsMock: vi.fn(),
+  updateTabVisibilityMock: vi.fn(),
 }));
+
+vi.mock('@/shared/lib/feature/syncFeatureTabs', () => ({ syncFeatureTabs: syncFeatureTabsMock }));
+vi.mock('@/shared/model/navigation/updateTabVisibility', () => ({ default: updateTabVisibilityMock }));
 
 vi.mock('@/shared/lib/events/appEvents', () => ({ onEvent: vi.fn(), publishEvent: publishDataChangedMock }));
 
@@ -247,5 +254,19 @@ describe('overwriteUserDaten', () => {
     expect(beFilter({ Tag: '15.03.2023', von: '08:00', bis: '16:00' })).toBe(true);
     expect(eFilter({ Tag: '2023-03-15', Buchungstag: '2023-03-15' })).toBe(true);
     expect(nFilter({ Tag: '15.03.2023', von: '08:00', bis: '16:00' })).toBe(true);
+  });
+
+  it('uebernimmt das Server-Profil samt Tab-Auswahl und verwirft den Merker', async () => {
+    const vorgabenU = { Pers: { Vorname: 'Server' }, Einstellungen: { aktivierteTabs: ['ewt'] } };
+    storageGetMock.mockImplementation((key: string) => (key === 'dataServer' ? { vorgabenU } : 3));
+    document.body.innerHTML = '<h1 id="Willkommen"></h1>';
+
+    await overwriteUserDaten();
+
+    expect(storageSetMock).toHaveBeenCalledWith('VorgabenU', vorgabenU);
+    expect(storageRemoveMock).toHaveBeenCalledWith('VorgabenUOffen');
+    expect(updateTabVisibilityMock).toHaveBeenCalledWith(['ewt']);
+    expect(syncFeatureTabsMock).toHaveBeenCalledWith(['ewt']);
+    expect(document.querySelector('#Willkommen')!.textContent).toBe('Hallo, Server.');
   });
 });

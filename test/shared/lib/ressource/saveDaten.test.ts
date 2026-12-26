@@ -392,4 +392,45 @@ describe('saveDaten', () => {
 
     expect(callOrder).toEqual(['flushAll', 'syncFeatureTabs']);
   });
+
+  describe('offene Einstellungen', () => {
+    /** Wie `saveEinstellungen`: die Formularwerte landen vor dem Senden im Storage. */
+    const speichertLokal = () =>
+      mockSaveEinstellungen.mockImplementation(() => {
+        Storage.set('VorgabenU', mockUserData);
+        return mockUserData;
+      });
+
+    it('sendet nach einem fehlgeschlagenen Versuch erneut', async () => {
+      speichertLokal();
+      mockUpdateMyProfile.mockRejectedValueOnce(new Error('500'));
+
+      await saveDaten(button);
+      await saveDaten(button);
+
+      expect(mockUpdateMyProfile).toHaveBeenCalledTimes(2);
+      expect(Storage.check('VorgabenUOffen')).toBe(false);
+    });
+
+    it('sendet eine schon lokal gespeicherte, vorgemerkte Aenderung', async () => {
+      // Voreinstellungs-Dialog: Storage und Merker sind gesetzt, das Formular weicht nicht ab.
+      speichertLokal();
+      Storage.set('VorgabenU', mockUserData);
+      Storage.set('VorgabenUOffen', 1);
+
+      await saveDaten(button);
+
+      expect(mockUpdateMyProfile).toHaveBeenCalledWith(mockUserData);
+    });
+
+    it('btnSaveEinstellungen sendet auch ohne Abweichung', async () => {
+      button.id = 'btnSaveEinstellungen';
+      speichertLokal();
+      Storage.set('VorgabenU', mockUserData);
+
+      await saveDaten(button);
+
+      expect(mockUpdateMyProfile).toHaveBeenCalledWith(mockUserData);
+    });
+  });
 });

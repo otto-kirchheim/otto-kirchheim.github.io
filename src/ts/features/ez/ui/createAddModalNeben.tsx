@@ -67,6 +67,10 @@ const getTagOptions = (dataE: IDatenEWT[]): ReturnTypeTagOptions[] => {
       if (isUnsynced) {
         option.text += ' (wird noch gespeichert)';
         option.disabled = true;
+      } else if (!day.beginE || !day.endeE) {
+        // Beginn/Ende kommen nur aus dem EWT-Tag, leer lehnt der Server ab.
+        option.text += ' (ohne Zeiten)';
+        option.disabled = true;
       } else if (
         dataN?.some(value => {
           const nebenTagDate = dayjs(value.Tag, 'DD.MM.YYYY');

@@ -45,6 +45,15 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
   const ewtMap = new Map<string, IDatenEWT>(dataE.filter(e => e._id).map(e => [e._id as string, e]));
 
   const currentEwtRef = row instanceof Row ? row.cells.EWT : undefined;
+
+  /**
+   * @param id - EWT-Id der Verknüpfung.
+   * @returns `true`, wenn der geladene EWT-Tag keine Zeiten hat, also keine Dauer vorgibt.
+   */
+  const ewtOhneZeiten = (id: string): boolean => {
+    const entry = ewtMap.get(id);
+    return entry !== undefined && calculateEaDauerFromEwt(entry) === '';
+  };
   const aktuelleEntgeltgruppe = row instanceof Row ? String(row.cells.Entgeltgruppe ?? '') : '';
 
   const usedEwtRefs = new Set(
@@ -91,12 +100,17 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
     const tagInput = currentForm.querySelector<HTMLInputElement>('#Tag');
     const dauerInput = currentForm.querySelector<HTMLInputElement>('#Dauer');
     if (tagInput) tagInput.disabled = Boolean(selectedId);
-    if (dauerInput) dauerInput.disabled = Boolean(selectedId);
+    if (dauerInput) dauerInput.disabled = false;
     if (!selectedId) return;
     const entry = ewtMap.get(selectedId);
     if (!entry) return;
     if (tagInput) tagInput.value = dayjs(entry.Tag).format('YYYY-MM-DD');
-    if (dauerInput) dauerInput.value = calculateEaDauerFromEwt(entry);
+    // Ohne EWT-Zeiten bleibt das Feld frei und Pflicht (deaktivierte Felder prüft der Browser nicht).
+    const dauer = calculateEaDauerFromEwt(entry);
+    if (dauerInput && dauer) {
+      dauerInput.value = dauer;
+      dauerInput.disabled = true;
+    }
   };
 
   /**
@@ -151,7 +165,7 @@ export default function EditorModalEA(row: CustomTable<IDatenEA> | Row<IDatenEA>
           id="Dauer"
           name="Dauer"
           value={row instanceof Row ? row.cells.Dauer : ''}
-          disabled={Boolean(currentEwtRef)}
+          disabled={!!currentEwtRef && !ewtOhneZeiten(currentEwtRef)}
         >
           Dauer
         </MyInput>

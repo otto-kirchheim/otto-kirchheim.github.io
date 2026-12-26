@@ -10,6 +10,7 @@ const {
   apiFetchMock,
   saveEinstellungenMock,
   storageCheckMock,
+  storageSetMock,
   storageGetMock,
 } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   createSnackBarMock: vi.fn(),
@@ -19,6 +20,7 @@ const {
   apiFetchMock: vi.fn(),
   saveEinstellungenMock: vi.fn(),
   storageCheckMock: vi.fn(),
+  storageSetMock: vi.fn(),
   storageGetMock: vi.fn(),
 }));
 
@@ -31,7 +33,7 @@ vi.mock('@/shared/ui/button-loading/buttonDisable', () => ({
 }));
 
 vi.mock('@/shared/lib/storage/Storage', () => ({
-  default: { check: storageCheckMock, get: storageGetMock },
+  default: { check: storageCheckMock, get: storageGetMock, set: storageSetMock, getTimestamp: () => 0 },
 }));
 
 vi.mock('@/shared/api/apiFetchHelper', () => ({
@@ -256,6 +258,20 @@ describe('VorgabenBTable', () => {
         expect(el.querySelectorAll('#tableVE tbody tr').length).toBe(1);
         expect(el.querySelector('#tableVE tbody tr')?.textContent).toContain('A');
         expect(saveEinstellungenMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('merkt die Einstellungen als noch nicht gesendet vor', async () => {
+        storageCheckMock.mockImplementation((key: string) => key !== 'VorgabenUOffen');
+        storageGetMock.mockReturnValue({ Pers: { ErsteTkgSt: 'MUC' } });
+        apiFetchMock.mockResolvedValue({ template: { VorgabenB: [] } });
+
+        const el = container();
+        render(<VorgabenBTable />, el);
+        click(customButton(el));
+        await new Promise(r => setTimeout(r, 0));
+        await new Promise(r => setTimeout(r, 0));
+
+        expect(storageSetMock).toHaveBeenCalledWith('VorgabenUOffen', 0);
       });
 
       it('fällt auf das "muster"-Template zurück, wenn das Code-Template leer ist', async () => {

@@ -1,11 +1,14 @@
 import { publishEvent } from '@/shared/lib/events/appEvents';
 import { featureRegistry } from '@/shared/lib/feature';
+import { syncFeatureTabs } from '@/shared/lib/feature/syncFeatureTabs';
+import updateTabVisibility from '@/shared/model/navigation/updateTabVisibility';
 import { generateEingabeMaskeEinstellungen } from '@/pages/einstellungen/model';
 import { isRowInMonat, resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomTableTypes } from '@/shared/ui/custom-table/CustomTable';
 import type { CustomHTMLTableElement, UserDatenServer } from '@/types';
 import Storage, { type TStorageData } from '@/shared/lib/storage/Storage';
+import { vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
 
 /**
  * Übernimmt die unter `dataServer` gemerkten Serverdaten: schreibt jede vorhandene Ressource in den
@@ -20,9 +23,11 @@ export default async function overwriteUserDaten(): Promise<void> {
 
   const Monat: number = Storage.get<number>('Monat', { check: true });
 
-  if (dataServer.vorgabenU) {
+  const { vorgabenU } = dataServer;
+  if (vorgabenU) {
     console.log('VorgabenU überschreiben');
     Storage.set('VorgabenU', dataServer.vorgabenU);
+    vergissOffeneEinstellungen();
     // Die Bereitschafts-Vorgaben (`#tableVE`) laedt der Einstellungen-Slot der Bereitschaft (`read`).
     await generateEingabeMaskeEinstellungen(dataServer.vorgabenU);
     delete dataServer.vorgabenU;
@@ -55,6 +60,15 @@ export default async function overwriteUserDaten(): Promise<void> {
     }
     delete dataServer[resource.key];
   }
+  // Wie nach dem Laden: Tab-Auswahl und Begrüßung folgen dem Profil. Erst jetzt, weil ein neu eingeblendeter Tab seine
+  // Zeilen aus dem Storage liest.
+  if (vorgabenU) {
+    const willkommen = document.querySelector<HTMLHeadingElement>('#Willkommen');
+    if (willkommen) willkommen.textContent = `Hallo, ${vorgabenU.Pers?.Vorname}.`;
+    updateTabVisibility(vorgabenU.Einstellungen?.aktivierteTabs);
+    await syncFeatureTabs(vorgabenU.Einstellungen?.aktivierteTabs);
+  }
+
   publishEvent('data:changed', { resource: 'all', action: 'sync' });
 
   Storage.remove('dataServer');

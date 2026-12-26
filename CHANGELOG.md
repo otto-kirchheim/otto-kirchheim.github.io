@@ -2,6 +2,31 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (273)
+
+### fix (Einstellungen kamen nicht beim Server an)
+
+- Nach einem fehlgeschlagenen Speichern, nach dem Dialog der Bereitschafts-Voreinstellungen oder nach
+  „Standardeinstellungen“ sendete „Speichern“ nichts und meldete trotzdem Erfolg: die neuen Werte standen schon im
+  lokalen Speicher. Offene Aenderungen sind jetzt vorgemerkt (`VorgabenUOffen`) und werden gesendet; der Knopf in den
+  Einstellungen sendet immer.
+- Beim Laden bleiben offene Einstellungen erhalten. Wurde das Profil inzwischen auch auf dem Server geaendert, fragt der
+  Konfliktdialog nach. „Serverdaten uebernehmen“ setzt dann auch Tabs und Begruessung.
+
+### fix (EWT-Tag ohne Zeiten)
+
+- Verknuepfte EA-/Nebengeld-Eintraege behalten Dauer bzw. Beginn/Ende, statt `NaN:NaN` oder Leerwerte zu bekommen. Im
+  EA-Dialog bleibt die Dauer dann frei eingebbar, im Nebengeld-Dialog ist der Tag nicht waehlbar.
+
+### fix (EWT-Grenzen der Berechnung)
+
+- Die Stufen 8, 14 und 24 Stunden zaehlen erst ab der ersten Minute darueber (8:01), wie im PDF. Genau 8:00 zaehlte
+  in der Berechnung schon, genau 14:00 und 24:00 eine Stufe hoeher.
+
+### fix (Berechnung zeigte NaN)
+
+- Bereitschaft (nur LRE/Privat-km) und EWT (nur ueber 14 Stunden) rechnen auch ohne erste Teilsumme.
+
 ## 2026-12-26 (272)
 
 ### fix (Act-As beim Entgeltausgleich)
@@ -12,7 +37,7 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 
 - Abgemeldet (samt Loeschen der lokalen Daten) wird nur noch, wenn der Server das Refresh-Token mit 401 ablehnt. Netzfehler,
   429 und 5xx behalten Tokens und ungespeicherte Eintraege. Ausnahme: geht nur die Antwort auf den Refresh verloren,
-  wird er mit dem schon verbrauchten Token wiederholt -- das faengt das Backend (2026-12-26 (12)) 5 Minuten lang ab.
+  wird er mit dem schon verbrauchten Token wiederholt -- das faengt das Backend (2026-12-26 (12)) 30 Sekunden lang ab.
 - Der Refresh-Zaehler beginnt nach jeder angenommenen Anfrage neu; vorher meldete der vierte Refresh ab.
 
 ### fix (Speichern einer einzelnen Aenderung)

@@ -13,6 +13,8 @@ import dayjs from '@/shared/lib/date/configDayjs';
  * @returns Dauer als `HH:mm` (nie negativ).
  */
 export default function calculateEaDauerFromEwt(entry: Pick<IDatenEWT, 'beginE' | 'endeE'>): string {
+  if (!entry.beginE || !entry.endeE) return '';
+
   // dayjs.utc() statt dayjs(): Uhrzeit-Differenz ist reine Uhrzeitangabe, keine Wall-Clock-Elapsed-Time --
   // lokale Zeitzone wuerde beim Tageswechsel (ende.add(1,'day')) in der Nacht der Zeitumstellung
   // (Maerz/Oktober) eine Stunde verschieben.

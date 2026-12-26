@@ -8,9 +8,11 @@ import {
   backfillBaselines,
   diffByMonth,
   healUnchangedRowsAgainstServer,
+  rowDiffersFromServer,
   normalizeRows,
   shouldRepairMissingIds,
 } from './loadUserDaten.helpers';
+import { einstellungenOffenSeit, vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
 import { hasPendingLocalChanges } from '@/shared/lib/ressource/metaFields';
 import { type ResourceKind, resourceByStorageKey, resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 
@@ -26,6 +28,9 @@ export interface UnterschiedNachMonat {
   /** Lokal geaenderte/geloeschte Zeilen, die der Server seit ihrem Basisstand geaendert hat. */
   geaendert: number;
 }
+
+/** Bezeichnung des Profils in Meldungen; es hat im Gegensatz zu den Ressourcen keine Zeilen und Monate. */
+export const PROFIL_BESCHREIBUNG = 'Persönliche Daten';
 
 interface SyncLoadedYearResourcesParams {
   vorgabenU: LoadedYearData['vorgabenU'];
@@ -152,12 +157,28 @@ export function syncLoadedYearResources({
     return (localData as T | undefined) ?? serverData;
   };
 
-  const syncedVorgabenU = syncResource(
-    'VorgabenU',
-    vorgabenU,
-    serverTimestamps.VorgabenU ? dayjs(serverTimestamps.VorgabenU).valueOf() : 0,
-    'Persönliche Daten',
-  );
+  /**
+   * Profil: Offene Änderungen bleiben lokal, auch beim Jahreswechsel (das Profil hängt an keinem Jahr). Hat sich der
+   * Server seit dem Stand davor ebenfalls geändert, entscheidet der Benutzer.
+   */
+  const syncVorgabenU = (): LoadedYearData['vorgabenU'] => {
+    const serverTimestamp = serverTimestamps.VorgabenU ? dayjs(serverTimestamps.VorgabenU).valueOf() : 0;
+    const offenSeit = einstellungenOffenSeit();
+    if (offenSeit !== null && Storage.check('VorgabenU')) {
+      const lokal = Storage.get<LoadedYearData['vorgabenU']>('VorgabenU', true);
+      if (rowDiffersFromServer(lokal, vorgabenU)) {
+        if (serverTimestamp > offenSeit) {
+          const ohneZeilen = { lokal: 0, server: 0, nurLokal: 0, nurServer: 0, geaendert: 0 };
+          vorhanden.push({ beschreibung: PROFIL_BESCHREIBUNG, monat: 0, ...ohneZeilen });
+          dataServer.vorgabenU = vorgabenU;
+        }
+        return lokal;
+      }
+    }
+    vergissOffeneEinstellungen();
+    return syncResource('VorgabenU', vorgabenU, serverTimestamp, PROFIL_BESCHREIBUNG);
+  };
+  const syncedVorgabenU = syncVorgabenU();
 
   const rows: Partial<Record<ResourceKind, unknown[]>> = {};
   for (const resource of resourceDefs()) {

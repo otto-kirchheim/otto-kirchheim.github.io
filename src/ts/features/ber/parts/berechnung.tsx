@@ -82,23 +82,23 @@ const berechnung: FeatureParts['berechnung'] = {
 
     if (item.L1 !== 0) {
       const wert = Math.round(item.L1) * geld.LRE1;
-      sums[0] += wert;
+      sums[0] = (sums[0] ?? 0) + wert;
       ergebnis.lre1 = wert;
     }
     if (item.L2 !== 0) {
       const wert = Math.round(item.L2) * geld.LRE2;
-      sums[0] += wert;
+      sums[0] = (sums[0] ?? 0) + wert;
       ergebnis.lre2 = wert;
     }
     if (item.L3 !== 0) {
       const wert = Math.round(item.L3) * geld.LRE3;
-      sums[0] += wert;
+      sums[0] = (sums[0] ?? 0) + wert;
       ergebnis.lre3 = wert;
     }
 
     if (item.K !== 0) {
       const wert = Math.round(item.K) * (tarifKraft === 'Tarifkraft' ? geld.PrivatPKWTarif : geld.PrivatPKWBeamter);
-      sums[0] += wert;
+      sums[0] = (sums[0] ?? 0) + wert;
       ergebnis.privatPkw = wert;
     }
 

@@ -9,6 +9,7 @@ import { setActAsUser } from '../api/api';
  */
 export function clearLoadedUserResourceCache(): void {
   Storage.remove('VorgabenU');
+  Storage.remove('VorgabenUOffen');
   for (const resource of resourceDefs()) Storage.remove(resource.storageKey as TStorageData);
   Storage.remove('datenBerechnung');
   Storage.remove('dataServer');

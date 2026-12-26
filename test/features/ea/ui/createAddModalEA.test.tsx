@@ -220,6 +220,16 @@ describe('createAddModalEA', () => {
       expect(dauerInput?.value).toBe('08:00');
     });
 
+    it('lässt die Dauer frei, wenn der EWT-Tag keine Zeiten hat', () => {
+      getEwtDatenMock.mockReturnValue([ewtDay()]);
+      calculateEaDauerFromEwtMock.mockReturnValue('');
+      createAddModalEA(makeTableEA());
+
+      const dauerInput = getForm().querySelector<HTMLInputElement>('#Dauer');
+      expect(dauerInput?.disabled).toBe(false);
+      expect(dauerInput?.value).toBe('');
+    });
+
     it('lässt Tag/Dauer bearbeitbar, wenn bereits alle EWT-Einträge verknüpft sind', () => {
       getEwtDatenMock.mockReturnValue([ewtDay({ _id: 'ewt-used' })]);
       const table = makeTableEA([{ EWT: 'ewt-used' } as unknown as IDatenEA]);

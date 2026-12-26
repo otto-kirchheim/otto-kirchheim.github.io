@@ -35,7 +35,10 @@ registerAppStartTask(() => {
 
   if (Storage.check('VorgabenU')) {
     const vorgabenU = Storage.get<IVorgabenU>('VorgabenU', true);
-    if (vorgabenU?.VorgabenB?.[0]?.endeB?.Nwoche === undefined) Storage.remove('VorgabenU');
+    if (vorgabenU?.VorgabenB?.[0]?.endeB?.Nwoche === undefined) {
+      Storage.remove('VorgabenU');
+      Storage.remove('VorgabenUOffen');
+    }
   }
 
   // `querySelectorAll`, nicht `querySelector`: `#btnLogin`/`#Monat`/`#MonatFeld` existieren zweimal

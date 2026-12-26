@@ -5,7 +5,7 @@ import { resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import dayjs from 'dayjs';
 import { normalizeRows, rowDiffersFromServer, rowMatchesMonth, serverHatZeileGeaendert } from './loadUserDaten.helpers';
 import { HINWEIS_SERVER_GEAENDERT } from '@/shared/ui/custom-table/tableReducer';
-import type { UnterschiedNachMonat } from './loadUserDaten.sync';
+import { PROFIL_BESCHREIBUNG, type UnterschiedNachMonat } from './loadUserDaten.sync';
 
 /**
  * Ordnet die Unterschiede den Storage-Keys der Ressourcen zu und sammelt je Key die betroffenen Monate.
@@ -77,6 +77,9 @@ function buildZaehlText(unterschied: UnterschiedNachMonat): string {
 export function buildUnterschiedeMessage(grouped: Map<string, UnterschiedNachMonat[]>): string {
   const unterschiedeText = Array.from(grouped.entries())
     .map(([ressource, unterschiede]) => {
+      if (ressource === PROFIL_BESCHREIBUNG) {
+        return `<li><strong>${ressource}:</strong><br/>hier noch nicht gespeichert, auf dem Server inzwischen geändert</li>`;
+      }
       const sortedUnterschiede = unterschiede.sort((a, b) => a.monat - b.monat);
       const monatDetails = sortedUnterschiede
         .map(

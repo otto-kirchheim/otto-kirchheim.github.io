@@ -153,3 +153,15 @@ describe('syncEaDurationFromEwtRows', () => {
     expect(setSpied).not.toHaveBeenCalled();
   });
 });
+
+describe('EWT-Tag ohne Zeiten', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('laesst die verknuepften Werte stehen', () => {
+    Storage.set('dataEA', [makeEA({ EWT: 'ewt-1' })]);
+
+    syncEaDurationFromEwtRows([makeEwt({ _id: 'ewt-1', beginE: '', endeE: '' })]);
+
+    expect(Storage.get<IDatenEA[]>('dataEA', true)[0].Dauer).toBe('07:30');
+  });
+});

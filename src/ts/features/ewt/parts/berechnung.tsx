@@ -8,14 +8,15 @@ import { GruppenTitel, LabelTabelle, SchwellenZeilen } from '@/shared/ui/berechn
 type Bucket = IVorgabenBerechnungMonat['E'];
 
 /**
- * Prüft, ob `value` im halboffenen Bereich `[min, max)` liegt.
+ * Prüft, ob `value` im Bereich `(min, max]` liegt. Eine Stufe zählt erst über ihrer Grenze (ab x:01), wie im PDF
+ * (`ewtAbgeleiteteWerte`).
  *
  * @param value - Zu prüfender Wert.
- * @param min - Untergrenze (eingeschlossen).
- * @param max - Obergrenze (ausgeschlossen).
+ * @param min - Untergrenze (ausgeschlossen).
+ * @param max - Obergrenze (eingeschlossen).
  * @returns `true` bei Treffer.
  */
-const isInRange = (value: number, min: number, max = Infinity): boolean => value >= min && value < max;
+const isInRange = (value: number, min: number, max = Infinity): boolean => value > min && value <= max;
 
 /**
  * Berechnungs-Slot der EWT: Abwesenheitsklassen (Wohnung, steuerfrei) je Monat nach Buchungstag, Sätze je Tarifkraft/Beamter
@@ -51,7 +52,7 @@ const berechnung: FeatureParts['berechnung'] = {
 
           if (isInRange(abWohnung, 8, 14)) bucket.A8++;
           else if (isInRange(abWohnung, 14, 24)) bucket.A14++;
-          else if (abWohnung >= 24) bucket.A24++;
+          else if (abWohnung > 24) bucket.A24++;
         }
         if (value.ab1E && value.an1E) {
           const [ab1H, ab1M] = value.ab1E.split(':').map(Number);
@@ -62,8 +63,8 @@ const berechnung: FeatureParts['berechnung'] = {
 
           const ab1Taetigkeit = bis.diff(von, 'hour', true);
 
-          if (ab1Taetigkeit >= 8 && ab1Taetigkeit < 24) bucket.S8++;
-          else if (ab1Taetigkeit >= 24) bucket.S14++;
+          if (isInRange(ab1Taetigkeit, 8, 24)) bucket.S8++;
+          else if (ab1Taetigkeit > 24) bucket.S14++;
         }
       });
 
@@ -84,15 +85,15 @@ const berechnung: FeatureParts['berechnung'] = {
 
     if (tarifKraft === 'Tarifkraft') {
       if (item.A8 !== 0) sums[0] = item.A8 * geld.TE8;
-      if (item.A14 !== 0) sums[0] += item.A14 * geld.TE14;
-      if (item.A24 !== 0) sums[0] += item.A24 * geld.TE24;
+      if (item.A14 !== 0) sums[0] = (sums[0] ?? 0) + item.A14 * geld.TE14;
+      if (item.A24 !== 0) sums[0] = (sums[0] ?? 0) + item.A24 * geld.TE24;
     }
     if (item.A8 > 0 || item.A14 > 0 || item.A24 > 0)
       ergebnis.abwesenheiten = { a8: item.A8, a14: item.A14, a24: item.A24 };
 
     if (tarifKraft !== 'Tarifkraft') {
       if (item.S8 !== 0) sums[0] = item.S8 * geld.BE8;
-      if (item.S14 !== 0) sums[0] += item.S14 * geld.BE14;
+      if (item.S14 !== 0) sums[0] = (sums[0] ?? 0) + item.S14 * geld.BE14;
     }
     if (item.S8 > 0 || item.S14 > 0) ergebnis.steuerfreieAbwesenheiten = { s8: item.S8, s14: item.S14 };
 

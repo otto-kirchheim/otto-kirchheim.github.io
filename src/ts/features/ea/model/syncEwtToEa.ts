@@ -12,6 +12,7 @@ export default function syncEaDurationFromEwtRows(updatedEwtRows: IDatenEWT[]): 
     storageKey: 'dataEA',
     tableId: 'tableEA',
     resource: 'EA',
-    deriveFields: ewt => ({ Dauer: calculateEaDauerFromEwt(ewt) }),
+    // Ohne Zeiten bleibt die bisherige Dauer: Leeres lehnt der Server ab.
+    deriveFields: ewt => (ewt.beginE && ewt.endeE ? { Dauer: calculateEaDauerFromEwt(ewt) } : {}),
   });
 }
