@@ -1,5 +1,5 @@
 import { abortController } from './abortController';
-import tokenErneuern from './token/tokenErneuern';
+import tokenErneuern, { bestaetigeRefresh } from './token/tokenErneuern';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import Storage from '../lib/storage/Storage';
 import dayjs from 'dayjs';
@@ -114,6 +114,7 @@ function shouldAttachActAsHeader(urlPath: string): boolean {
     'bereitschaftseinsatz',
     'einsatzwechseltaetigkeit',
     'nebengeld',
+    'ea',
     'vorgaben',
     'savedata',
   ];
@@ -507,6 +508,9 @@ async function executeFetchRetry<I, T>(
       await refreshAccessTokenSingleFlight(retry);
       return await FetchRetry(UrlPath, data, method, retry + 1);
     }
+
+    // Der Server hat das erneuerte Token angenommen: keine Refresh-Schleife.
+    if (response.status !== 401 && headers.has('Authorization')) bestaetigeRefresh();
 
     sessionStorage.setItem('lastServerContact', dayjs().valueOf().toString());
 

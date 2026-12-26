@@ -1,5 +1,11 @@
 import type { FeatureResourceApi } from '@/shared/lib/feature';
-import { type BulkRequest, type BulkResponse, type ResourceName, loadResourceYear, smartSync } from './apiFetchHelper';
+import {
+  type BulkRequest,
+  type BulkResponse,
+  type ResourceName,
+  loadResourceYear,
+  bulkResource,
+} from './apiFetchHelper';
 
 /** Endpunkte einer Ressource (`loadYear` und `bulk`), gebaut von `createResourceEndpoints`. */
 export interface ResourceEndpoints<TRow, TBackend> {
@@ -63,7 +69,7 @@ export function createResourceEndpoints<TRow extends { _id?: string }, TBackend 
         update: items.update.map(item => ({ ...toBackend(item, monat, jahr), _id: item._id! })),
         delete: items.delete,
       };
-      return smartSync<TBackend>(resource, bulk);
+      return bulkResource<TBackend>(resource, bulk);
     },
   };
 }

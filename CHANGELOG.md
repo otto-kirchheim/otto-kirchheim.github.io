@@ -2,6 +2,24 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (272)
+
+### fix (Act-As beim Entgeltausgleich)
+
+- Dem Pfad `ea` fehlte der Act-As-Header: ein Admin las und schrieb im Act-As seine eigenen EA-Daten.
+
+### fix (Abmeldung bei der Token-Erneuerung)
+
+- Abgemeldet (samt Loeschen der lokalen Daten) wird nur noch, wenn der Server das Refresh-Token mit 401 ablehnt. Netzfehler,
+  429 und 5xx behalten Tokens und ungespeicherte Eintraege. Ausnahme: geht nur die Antwort auf den Refresh verloren,
+  wird er mit dem schon verbrauchten Token wiederholt -- 401 und Abmeldung wie bisher.
+- Der Refresh-Zaehler beginnt nach jeder angenommenen Anfrage neu; vorher meldete der vierte Refresh ab.
+
+### fix (Speichern einer einzelnen Aenderung)
+
+- Auch eine einzelne Aenderung geht an `/bulk` statt an POST/PUT/DELETE. Ein wiederholter Request legt damit nichts doppelt
+  an und meldet kein 409/422/404 fuer bereits Gespeichertes.
+
 ## 2026-12-26 (271)
 
 ### fix (Jahresauswahl nur bis zum Folgejahr)

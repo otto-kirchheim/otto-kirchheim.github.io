@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { LreType } from '@otto-kirchheim/nebengeld-shared';
 import '@/app/features';
-import type { IDatenBE, IDatenBZ, IDatenEWT, IDatenN } from '@/shared/types';
+import type { IDatenBE, IDatenBZ, IDatenN } from '@/shared/types';
 
 // --- Hoisted mocks ---
 const { mockFetchRetry, mockGetServerUrl } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(
@@ -101,15 +101,30 @@ describe('apiService', () => {
       await expect(authApi.refreshToken()).rejects.toThrow('Token-Refresh fehlgeschlagen');
     });
 
-    it('refreshToken entfernt gespeicherte Tokens und wirft weiter, wenn der Request fehlschlägt', async () => {
+    it('refreshToken entfernt die Tokens nur, wenn der Server sie ablehnt (401)', async () => {
       localStorage.setItem('RefreshToken', JSON.stringify('old-rt'));
       localStorage.setItem('AccessToken', JSON.stringify('stale-at'));
-      mockFetchRetry.mockRejectedValue(new Error('Netzwerkfehler beim Refresh'));
+      mockFetchRetry.mockResolvedValue({ success: false, statusCode: 401, message: 'Ungültiger Refresh-Token' });
 
-      await expect(authApi.refreshToken()).rejects.toThrow('Netzwerkfehler beim Refresh');
+      await expect(authApi.refreshToken()).rejects.toThrow('Ungültiger Refresh-Token');
 
       expect(localStorage.getItem('AccessToken')).toBeNull();
       expect(localStorage.getItem('RefreshToken')).toBeNull();
+    });
+
+    it.each([
+      ['Netzfehler', () => mockFetchRetry.mockRejectedValue(new Error('Netzwerkfehler beim Refresh'))],
+      ['500', () => mockFetchRetry.mockResolvedValue({ success: false, statusCode: 500, message: 'kaputt' })],
+      ['429', () => mockFetchRetry.mockResolvedValue({ success: false, statusCode: 429, message: 'zu viele' })],
+    ])('refreshToken behält die Tokens bei %s', async (_fall, antworte) => {
+      localStorage.setItem('RefreshToken', JSON.stringify('old-rt'));
+      localStorage.setItem('AccessToken', JSON.stringify('stale-at'));
+      antworte();
+
+      await expect(authApi.refreshToken()).rejects.toThrow();
+
+      expect(localStorage.getItem('AccessToken')).toBe(JSON.stringify('stale-at'));
+      expect(localStorage.getItem('RefreshToken')).toBe(JSON.stringify('old-rt'));
     });
 
     it('changePassword sendet alte und neue Passwörter', async () => {
@@ -387,42 +402,31 @@ describe('apiService', () => {
     });
   });
 
-  // ─── Bulk / SmartSync ────────────────────────────
+  // ─── Bulk ────────────────────────────────────────
 
-  describe('bulk / smartSync', () => {
-    it('einzelnes Create nutzt Einzel-Endpoint (POST)', async () => {
+  describe('bulk', () => {
+    it('auch eine einzelne Aenderung geht an /bulk (Wiederholung bleibt folgenlos)', async () => {
       const newBz: IDatenBZ & { clientRequestId: string } = {
         Beginn: '2024-04-12',
         Ende: '2024-04-19',
         Pause: 0,
         clientRequestId: '123e4567-e89b-42d3-a456-426614174001',
       };
-      mockApiSuccess({ _id: 'new1', Monat: 4, Jahr: 2024, Beginn: '2024-04-12', Ende: '2024-04-19' });
+      mockApiSuccess({ created: [], updated: [], deleted: [], errors: [] });
 
-      const result = await bereitschaftszeitraumApi.bulk({ create: [newBz], update: [], delete: [] }, 4, 2024);
-      // Einzeln POST statt bulk
-      expect(mockFetchRetry).toHaveBeenCalledWith(
-        'bereitschaftszeitraum',
-        expect.objectContaining({ Monat: 4, Jahr: 2024 }),
+      await bereitschaftszeitraumApi.bulk({ create: [newBz], update: [], delete: [] }, 4, 2024);
+      expect(mockFetchRetry).toHaveBeenLastCalledWith(
+        'bereitschaftszeitraum/bulk',
+        expect.objectContaining({ create: [expect.objectContaining({ clientRequestId: newBz.clientRequestId })] }),
         'POST',
       );
-      expect(result.created).toHaveLength(1);
-    });
 
-    it('einzelnes Update nutzt Einzel-Endpoint (PUT)', async () => {
-      const updated: IDatenBZ = { _id: 'bz1', Beginn: '2024-04-14', Ende: '2024-04-20', Pause: 15 };
-      mockApiSuccess({ _id: 'bz1', Monat: 4, Jahr: 2024, Beginn: '2024-04-14', Ende: '2024-04-20' });
-
-      const result = await bereitschaftszeitraumApi.bulk({ create: [], update: [updated], delete: [] }, 4, 2024);
-      expect(mockFetchRetry).toHaveBeenCalledWith('bereitschaftszeitraum/bz1', expect.anything(), 'PUT');
-      expect(result.updated).toHaveLength(1);
-    });
-
-    it('einzelnes Delete nutzt Einzel-Endpoint (DELETE)', async () => {
-      mockApiSuccess(undefined);
-      const result = await bereitschaftszeitraumApi.bulk({ create: [], update: [], delete: ['bz-del1'] }, 4, 2024);
-      expect(mockFetchRetry).toHaveBeenCalledWith('bereitschaftszeitraum/bz-del1', undefined, 'DELETE');
-      expect(result.deleted).toEqual(['bz-del1']);
+      await bereitschaftszeitraumApi.bulk({ create: [], update: [], delete: ['bz-del1'] }, 4, 2024);
+      expect(mockFetchRetry).toHaveBeenLastCalledWith(
+        'bereitschaftszeitraum/bulk',
+        expect.objectContaining({ delete: ['bz-del1'] }),
+        'POST',
+      );
     });
 
     it('mehrere Operationen nutzen Bulk-Endpoint', async () => {
@@ -441,38 +445,6 @@ describe('apiService', () => {
         expect.objectContaining({ create: expect.any(Array), update: expect.any(Array) }),
         'POST',
       );
-    });
-
-    it('ewtApi.bulk mit einzelnem Create', async () => {
-      const newEwt: IDatenEWT & { clientRequestId: string } = {
-        Tag: '2024-04-10',
-        Einsatzort: 'Frankfurt',
-        Schicht: 'Tag',
-        abWE: '',
-        ab1E: '',
-        anEE: '',
-        beginE: '',
-        endeE: '',
-        abEE: '',
-        an1E: '',
-        anWE: '',
-        berechnen: true,
-        clientRequestId: '123e4567-e89b-42d3-a456-426614174003',
-      };
-      mockApiSuccess({ _id: 'ewt-new', Monat: 4, Jahr: 2024, Tag: '2024-04-10', Schicht: 'Tag' });
-      const result = await ewtApi.bulk({ create: [newEwt], update: [], delete: [] }, 4, 2024);
-      expect(result.created).toHaveLength(1);
-      expect(mockFetchRetry).toHaveBeenCalledWith(
-        'einsatzwechseltaetigkeit',
-        expect.objectContaining({ Schicht: 'Tag' }),
-        'POST',
-      );
-    });
-
-    it('nebengeldApi.bulk mit Löschung', async () => {
-      mockApiSuccess(undefined);
-      const result = await nebengeldApi.bulk({ create: [], update: [], delete: ['n-del1'] }, 3, 2024);
-      expect(result.deleted).toEqual(['n-del1']);
     });
 
     it('nebengeldApi.bulk mit Create und Update nutzt Bulk-Endpoint', async () => {

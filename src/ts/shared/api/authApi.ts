@@ -5,7 +5,10 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser';
 import Storage from '../lib/storage/Storage';
-import { getServerUrl } from './FetchRetry';
+import { FetchRetry, getServerUrl } from './FetchRetry';
+import RefreshAbgelehntError from './token/RefreshAbgelehntError';
+import { unwrapEnvelope } from '@/shared/types/api';
+import type { ApiHttpResponse } from '@/shared/types/api';
 import { apiFetch } from './apiFetchHelper';
 
 interface PasskeyLoginStartResponse {
@@ -111,7 +114,7 @@ export const authApi = {
    */
   async refreshToken(): Promise<{ userName: string; role: string } | null> {
     const refreshToken = Storage.check('RefreshToken') ? Storage.get<string>('RefreshToken', true) : null;
-    if (!refreshToken) throw new Error('Kein Refresh-Token vorhanden');
+    if (!refreshToken) throw new RefreshAbgelehntError('Kein Refresh-Token vorhanden');
 
     type RefreshResponseData = {
       userName: string;
@@ -120,26 +123,29 @@ export const authApi = {
       refreshToken: string;
     };
 
-    try {
-      const refreshData = await apiFetch<{ refreshToken: string }, RefreshResponseData>(
-        'auth/refresh-token',
-        { refreshToken },
-        'POST',
-      );
+    // Netzfehler werfen hier durch: die Tokens bleiben, der naechste Versuch kann gelingen.
+    const result = await FetchRetry<{ refreshToken: string }, RefreshResponseData>(
+      'auth/refresh-token',
+      { refreshToken },
+      'POST',
+    );
+    if (result instanceof Error) throw result;
 
-      if (!refreshData.accessToken || !refreshData.refreshToken) {
-        throw new Error('Token-Refresh fehlgeschlagen');
-      }
-
-      Storage.set('AccessToken', refreshData.accessToken);
-      Storage.set('RefreshToken', refreshData.refreshToken);
-
-      return { userName: refreshData.userName, role: refreshData.role };
-    } catch (error) {
+    if (result.statusCode === 401) {
       Storage.remove('AccessToken');
       Storage.remove('RefreshToken');
-      throw new Error(error instanceof Error ? error.message : 'Token-Refresh fehlgeschlagen', { cause: error });
+      throw new RefreshAbgelehntError(result.message ?? 'Token-Refresh fehlgeschlagen');
     }
+
+    const refreshData = unwrapEnvelope(result as unknown as ApiHttpResponse<RefreshResponseData>);
+    if (!refreshData?.accessToken || !refreshData.refreshToken) {
+      throw new Error('Token-Refresh fehlgeschlagen');
+    }
+
+    Storage.set('AccessToken', refreshData.accessToken);
+    Storage.set('RefreshToken', refreshData.refreshToken);
+
+    return { userName: refreshData.userName, role: refreshData.role };
   },
 
   /**

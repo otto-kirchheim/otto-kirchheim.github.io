@@ -10,7 +10,7 @@ vi.mock('@/shared/lib/storage/Storage', () => ({
 vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({
   createSnackBar: vi.fn(() => ({ Close: vi.fn() })),
 }));
-vi.mock('@/shared/api/token/tokenErneuern', () => ({ default: vi.fn() }));
+vi.mock('@/shared/api/token/tokenErneuern', () => ({ default: vi.fn(), bestaetigeRefresh: vi.fn() }));
 vi.mock('@/shared/api/abortController', () => ({
   abortController: { signal: new AbortController().signal, reset: vi.fn() },
 }));

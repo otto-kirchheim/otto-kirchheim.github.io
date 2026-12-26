@@ -2,6 +2,7 @@ import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import { authApi } from '../apiService';
 import Storage from '../../lib/storage/Storage';
 import { invokeHook } from '@/shared/lib/feature';
+import RefreshAbgelehntError from './RefreshAbgelehntError';
 
 let REFRESHED = 0;
 let isLogoutInProgress = false;
@@ -30,6 +31,8 @@ export default async function tokenErneuern(retry?: number): Promise<void> {
     incrementRefreshCounter();
   } catch (err: unknown) {
     console.error('Token-Refresh fehlgeschlagen:', err);
+    // Server nicht erreichbar oder gestoert: angemeldet bleiben, sonst gingen ungespeicherte Daten verloren.
+    if (!(err instanceof RefreshAbgelehntError)) throw new Error('Fehler bei Token erneuerung', { cause: err });
     isLogoutInProgress = true;
     showErrorAndLogout();
     throw new Error('Fehler bei Token erneuerung', { cause: err });
@@ -49,6 +52,11 @@ export function resetTokenState(): void {
 }
 
 /** Zählt eine erfolgreiche Token-Erneuerung mit. */
+/** Eine angemeldete Anfrage ging durch: Zaehler der Refresh-Versuche zuruecksetzen. */
+export function bestaetigeRefresh(): void {
+  REFRESHED = 0;
+}
+
 function incrementRefreshCounter(): void {
   REFRESHED++;
 }

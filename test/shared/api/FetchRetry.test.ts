@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import Storage from '@/shared/lib/storage/Storage';
-import tokenErneuern from '@/shared/api/token/tokenErneuern';
+import tokenErneuern, { bestaetigeRefresh } from '@/shared/api/token/tokenErneuern';
 import { API_URL, FetchRetry, getServerUrl } from '@/shared/api/FetchRetry';
 
 // --- Mocks ---
@@ -30,6 +30,7 @@ vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({
 // Mock tokenErneuern
 vi.mock('@/shared/api/token/tokenErneuern', () => ({
   default: vi.fn(),
+  bestaetigeRefresh: vi.fn(),
 }));
 
 // Mock abortController (if needed, though FetchRetry uses its own for timeout)
@@ -395,6 +396,46 @@ describe('FetchRetry.ts', () => {
 
       const requestInit = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
       expect((requestInit.headers as Headers).get('x-act-as-user-id')).toBe('user-123');
+    });
+
+    it.each(['ea/2026', 'ea/bulk', 'nebengeld/bulk', 'einsatzwechseltaetigkeit/2026'])(
+      'should attach the act-as header on %s',
+      async path => {
+        localStorage.setItem('actAsUserId', JSON.stringify('user-123'));
+        (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => mockSuccessResponse,
+          headers: new Headers(),
+        });
+
+        await FetchRetry(path, undefined, 'GET');
+
+        const requestInit = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
+        expect((requestInit.headers as Headers).get('x-act-as-user-id')).toBe('user-123');
+      },
+    );
+
+    it.each([
+      [200, 1],
+      [401, 0],
+    ])('meldet eine angenommene Anfrage an den Refresh-Zähler (Status %i)', async (status, aufrufe) => {
+      (Storage.get as ReturnType<typeof vi.fn>).mockImplementation((key: string) =>
+        key === 'AccessToken' ? 'protected-token' : null,
+      );
+      // Ohne Refresh-Token folgt auf 401 kein Wiederholungsversuch.
+      (Storage.check as ReturnType<typeof vi.fn>).mockReturnValue(false);
+      (bestaetigeRefresh as ReturnType<typeof vi.fn>).mockClear();
+      (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: status === 200,
+        status,
+        json: async () => mockSuccessResponse,
+        headers: new Headers(),
+      });
+
+      await FetchRetry('auth/me', undefined, 'GET');
+
+      expect(bestaetigeRefresh).toHaveBeenCalledTimes(aufrufe);
     });
 
     it('should retry same server twice on network error, then succeed', async () => {

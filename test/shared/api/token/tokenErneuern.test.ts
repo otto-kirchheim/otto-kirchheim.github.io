@@ -14,7 +14,8 @@ vi.mock('@/shared/api/apiService', () => ({
 }));
 vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({ createSnackBar: mockCreateSnackBar }));
 
-import tokenErneuern, { resetTokenState } from '@/shared/api/token/tokenErneuern';
+import tokenErneuern, { bestaetigeRefresh, resetTokenState } from '@/shared/api/token/tokenErneuern';
+import RefreshAbgelehntError from '@/shared/api/token/RefreshAbgelehntError';
 import { registerHook, clearAllHooks } from '@/shared/lib/feature';
 
 describe('tokenErneuern', () => {
@@ -38,14 +39,39 @@ describe('tokenErneuern', () => {
     expect(mockCreateSnackBar).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
   });
 
-  it('wirft Fehler und loggt aus bei API-Fehler', async () => {
+  it('meldet ab, wenn der Server das Refresh-Token ablehnt', async () => {
     mockRefreshToken.mockImplementation(async () => {
-      throw new Error('Network error');
+      throw new RefreshAbgelehntError('abgelehnt');
     });
 
     await expect(tokenErneuern(0)).rejects.toThrow('Fehler bei Token erneuerung');
     expect(mockAuthFailureHandler).toHaveBeenCalled();
     expect(mockCreateSnackBar).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
+  });
+
+  it('meldet bei einem Netzfehler nicht ab und versucht es spaeter erneut', async () => {
+    mockRefreshToken.mockImplementationOnce(async () => {
+      throw new Error('Network error');
+    });
+
+    await expect(tokenErneuern(0)).rejects.toThrow('Fehler bei Token erneuerung');
+    expect(mockAuthFailureHandler).not.toHaveBeenCalled();
+
+    mockRefreshToken.mockResolvedValue(undefined);
+    await tokenErneuern(0);
+    expect(mockRefreshToken).toHaveBeenCalledTimes(2);
+  });
+
+  it('zaehlt nach einer erfolgreichen Anfrage wieder von vorn', async () => {
+    mockRefreshToken.mockResolvedValue(undefined);
+
+    for (let i = 0; i < 5; i++) {
+      await tokenErneuern(0);
+      bestaetigeRefresh();
+    }
+
+    expect(mockRefreshToken).toHaveBeenCalledTimes(5);
+    expect(mockAuthFailureHandler).not.toHaveBeenCalled();
   });
 
   it('wirft Fehler wenn REFRESHED-Zähler überschritten', async () => {
