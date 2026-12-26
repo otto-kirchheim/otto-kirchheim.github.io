@@ -1163,5 +1163,16 @@ describe('loadUserDaten', () => {
 
       expect(setAutoSaveEnabledMock).toHaveBeenCalledWith(true);
     });
+
+    it('"Vergleichen": "Uebernehmen" sendet auch offene Einstellungen', async () => {
+      const { action } = await ladeMitKonflikt(true);
+      await action('Vergleichen').function();
+      flushResourceMock.mockClear();
+
+      (document.querySelector('#conflictReviewBannerMount button') as HTMLButtonElement).click();
+      await new Promise(resolve => setTimeout(resolve, 10));
+
+      expect(flushResourceMock).toHaveBeenCalledWith('settings');
+    });
   });
 });

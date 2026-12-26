@@ -404,6 +404,7 @@ describe('autoSave', () => {
       const mockProfile = { Pers: { Vorname: 'Test' } };
       Storage.set('VorgabenU', mockProfile);
       mockUpdateMyProfile.mockResolvedValue(mockProfile);
+      Storage.set('VorgabenUOffen', 1);
 
       scheduleAutoSave('settings');
       expect(getResourceStatus('settings').status).toBe('pending');
@@ -413,11 +414,14 @@ describe('autoSave', () => {
 
       expect(mockUpdateMyProfile).toHaveBeenCalledWith(mockProfile);
       expect(getResourceStatus('settings').status).toBe('saved');
+      // Gesendet: die Vormerkung „noch offen" entfaellt.
+      expect(Storage.check('VorgabenUOffen')).toBe(false);
     });
 
     it('setzt Fehler-Status ohne eigenen Snackbar bei Settings-Fehler (Badge-Tooltip zeigt die Meldung, siehe AutoSaveBadge.tsx)', async () => {
       Storage.set('VorgabenU', { test: true });
       mockUpdateMyProfile.mockRejectedValue(new Error('Profile save failed'));
+      Storage.set('VorgabenUOffen', 1);
 
       scheduleAutoSave('settings');
       await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
@@ -425,6 +429,7 @@ describe('autoSave', () => {
       expect(getResourceStatus('settings').status).toBe('error');
       expect(getResourceStatus('settings').lastError).toContain('Profile save failed');
       expect(mockCreateSnackBar).not.toHaveBeenCalled();
+      expect(Storage.check('VorgabenUOffen')).toBe(true);
     });
 
     it('bleibt pending bei offline Settings-Save', async () => {
