@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'bun:test';
+import { beforeEach, describe, expect, it, setSystemTime, vi } from 'bun:test';
 import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
 import { spalteFuerZelle, type Spalte, type Version } from '@otto-kirchheim/nebengeld-shared';
 import { build, zellGeometrie } from '@/shared/lib/pdf/build';
+import { konfigSchema } from '@/shared/lib/pdf/configSchema';
 
 const vorlagePfad = `${import.meta.dir}/../../../fixtures/test_1seitig.pdf`;
 
@@ -106,6 +107,52 @@ describe('zellGeometrie (Zeichen-Geometrie einer Sonderzeilen-Zelle)', () => {
     expect(geo.size).toBe(14);
     expect(geo.align).toBe('zentriert');
     expect(geo.autoGroesse).toBe(true);
+  });
+});
+
+describe('Sonderzeilen auf einer Seite mit anders geordneten Spalten', () => {
+  beforeEach(async () => {
+    const vorlage = await Bun.file(vorlagePfad).arrayBuffer();
+    const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+    fetchMock.mockImplementation(async () => new Response(vorlage.slice(0)));
+  });
+
+  /** Tabelle `[alpha, beta]`, die Seite führt sie umgekehrt; die Summe gehört zu `alpha`. */
+  function cfg(spaltenIndex: number, mitIds: boolean): Version & { formular: string } {
+    const spalte = (id: string, x: number): Spalte => ({ key: id, x, size: 10, ...(mitIds && { id }) });
+    const basis = macheCfg();
+    basis.tabellen.haupt!.spalten = [spalte('alpha', 50), spalte('beta', 300)];
+    basis.tabellen.haupt!.sonderzeilen = {
+      summe: { zellen: [{ spaltenIndex, art: 'summe', ...(mitIds && { spaltenId: 'alpha' }) }] },
+    };
+    basis.layout.seiten[0]!.bereiche = [
+      {
+        tabelle: 'haupt',
+        startY: 700,
+        maxZeilen: 20,
+        spalten: [spalte('beta', 400), spalte('alpha', 100)],
+        sonderzeilen: [{ name: 'summe', y: 60 }],
+      },
+    ];
+    // Wie beim Laden vom Server: ließe das Schema `id`/`spaltenId` fallen, gälte wieder die Position.
+    const geprueft = konfigSchema.parse({ seiten: basis.layout.seiten, tabellen: basis.tabellen });
+    basis.layout.seiten = geprueft.seiten;
+    basis.tabellen = geprueft.tabellen;
+    return basis;
+  }
+
+  it('findet die Spalte über die ID, ohne ID über die Position', async () => {
+    setSystemTime(new Date('2026-12-26T10:00:00Z'));
+    try {
+      const daten = { name: 'X', zeilen: [{ alpha: 7, beta: 1000 }] };
+      const rendere = async (k: Version & { formular: string }) => Buffer.from(await build(k, daten));
+      const mitId = await rendere(cfg(0, true));
+
+      expect(mitId.equals(await rendere(cfg(1, false)))).toBe(true);
+      expect(mitId.equals(await rendere(cfg(0, false)))).toBe(false);
+    } finally {
+      setSystemTime();
+    }
   });
 });
 
