@@ -4,7 +4,7 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { mergePerWeekdaySchicht } from '@/shared/lib/schicht/resolveSchichtDay';
 import { resolveBzBis, resolveBzVon } from './resolveBereitschaftsGrenze';
-import { B_WECHSEL_ZEIT } from './constants';
+import { resolveNachtDaten, resolveNachtZeiten } from './resolveNachtFenster';
 
 /**
  * Leitet die Datums- und Zeitfelder des „Neue Bereitschaft"-Modals aus Startdatum und Vorgabe ab:
@@ -56,32 +56,13 @@ export default function updateBereitschaftsDatum(
   if (spaetAT) spaetAT.value = spaetConfig?.beginn ?? '';
   if (spaetET) spaetET.value = spaetConfig?.ende ?? '';
 
-  const nachtConfig = az?.nacht?.aktiv
-    ? resolveSchichtDay(mergePerWeekdaySchicht(az.nacht, vorgabenB.schichtenOverrides?.nacht), weekday)
-    : null;
-
-  if (nachtConfig) {
-    if (!eigen) {
-      const nachtAnfang = datum.set('hour', 0).set('minute', 0).set('second', 0).set('millisecond', 0);
-      const nachtEnde = nachtConfig.ende < nachtConfig.beginn ? nachtAnfang.add(1, 'day') : nachtAnfang;
-      nA.value = nachtAnfang.format('YYYY-MM-DD');
-      nE.value = nachtEnde.format('YYYY-MM-DD');
-    }
-    nAT.value = nachtConfig.beginn;
-    nET.value = nachtConfig.ende;
-    return;
-  }
-
+  // Ohne Handbetrieb folgen die Nacht-Tage der Vorgabe, sonst bleiben die eingetragenen.
   if (!eigen) {
-    nA.value = datum
-      .isoWeekday(vorgabenB.beginnN.tag === 0 ? 7 : vorgabenB.beginnN.tag)
-      .add(vorgabenB.beginnN.Nwoche ? 7 : 0, 'd')
-      .format('YYYY-MM-DD');
-    nE.value = datum
-      .isoWeekday(vorgabenB.endeN.tag === 0 ? 7 : vorgabenB.endeN.tag)
-      .add(vorgabenB.endeN.Nwoche ? 7 : 0, 'd')
-      .format('YYYY-MM-DD');
+    const nachtDaten = resolveNachtDaten(vorgabenB, datum);
+    nA.value = nachtDaten.anfang.format('YYYY-MM-DD');
+    nE.value = nachtDaten.ende.format('YYYY-MM-DD');
   }
-  nAT.value = az?.nacht?.aktiv ? az.nacht.default.beginn : B_WECHSEL_ZEIT;
-  nET.value = az?.nacht?.aktiv ? az.nacht.default.ende : B_WECHSEL_ZEIT;
+  const nachtZeiten = resolveNachtZeiten(az, vorgabenB.schichtenOverrides, dayjs(nA.value), dayjs(nE.value));
+  nAT.value = nachtZeiten.beginn;
+  nET.value = nachtZeiten.ende;
 }

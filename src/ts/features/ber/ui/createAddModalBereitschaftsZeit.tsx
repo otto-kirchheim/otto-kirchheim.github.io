@@ -25,6 +25,7 @@ import {
 } from '../model';
 import type { BereitschaftRuntimeOverrides } from '../model/bereitschaftRuntimeOverrides';
 import { BereitschaftOverridePanel } from './BereitschaftOverridePanel';
+import { resolveNachtDaten } from '../model/resolveNachtFenster';
 
 /** Sperrt einen zweiten Submit, solange einer läuft -- auch aus einem neu geöffneten Dialog. */
 let absendenLaeuft = false;
@@ -447,9 +448,7 @@ export default function createAddModalBereitschaftsZeit(): void {
             true,
             createDateInputElement(
               'nA',
-              datum
-                .isoWeekday(vorgabenB[auswahl].beginnN.tag === 0 ? 7 : vorgabenB[auswahl].beginnN.tag)
-                .add(vorgabenB[auswahl].beginnN.Nwoche ? 7 : 0, 'd'),
+              resolveNachtDaten(vorgabenB[auswahl], datum).anfang,
               datum.subtract(1, 'month').endOf('M'),
               datum.add(1, 'M').endOf('M'),
             ),
@@ -460,9 +459,7 @@ export default function createAddModalBereitschaftsZeit(): void {
             true,
             createDateInputElement(
               'nE',
-              datum
-                .isoWeekday(vorgabenB[auswahl].endeN.tag === 0 ? 7 : vorgabenB[auswahl].endeN.tag)
-                .add(vorgabenB[auswahl].endeN.Nwoche ? 7 : 0, 'd'),
+              resolveNachtDaten(vorgabenB[auswahl], datum).ende,
               datum.startOf('M'),
               datum.add(1, 'M').endOf('M'),
             ),

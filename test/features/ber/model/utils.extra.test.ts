@@ -69,9 +69,9 @@ describe('Bereitschaft utils extra', () => {
       .isoWeekday(vorgabenB.endeB.tag)
       .add(vorgabenB.endeB.Nwoche ? 7 : 0, 'd')
       .format('YYYY-MM-DD');
-    // Nacht aus aZ.nacht: Anfang = datum (00:00), Ende = +1 Tag (über Mitternacht).
-    const expectedNA = datum.format('YYYY-MM-DD');
-    const expectedNE = datum.add(1, 'day').format('YYYY-MM-DD');
+    // Nacht-Tage aus der Vorgabe (Do Woche 1 bis Fr Woche 2), Zeiten aus aZ.nacht.
+    const expectedNA = '2026-03-05';
+    const expectedNE = '2026-03-13';
 
     updateBereitschaftsDatum(parentElement, vorgabenB, datum);
 
@@ -294,10 +294,10 @@ describe('Bereitschaft utils extra', () => {
     // bET = frueh.Beginn des End-Wochentags (Mi → 07:00)
     expect(parentElement.querySelector<HTMLInputElement>('#bET')?.value).toBe('07:00');
     expect(parentElement.querySelector<HTMLInputElement>('#nacht')?.checked).toBe(true);
-    // Nacht aus aZ.nacht: Anfang = datum (00:00), Ende = +1 Tag.
-    expect(parentElement.querySelector<HTMLInputElement>('#nA')?.value).toBe(datum.format('YYYY-MM-DD'));
+    // Nacht-Tage aus der Vorgabe (Do Woche 1 bis Fr Woche 2), Zeiten aus aZ.nacht.
+    expect(parentElement.querySelector<HTMLInputElement>('#nA')?.value).toBe('2026-03-05');
     expect(parentElement.querySelector<HTMLInputElement>('#nAT')?.value).toBe('19:45');
-    expect(parentElement.querySelector<HTMLInputElement>('#nE')?.value).toBe(datum.add(1, 'day').format('YYYY-MM-DD'));
+    expect(parentElement.querySelector<HTMLInputElement>('#nE')?.value).toBe('2026-03-13');
     expect(parentElement.querySelector<HTMLInputElement>('#nET')?.value).toBe('06:15');
     expect(parentElement.querySelector<HTMLDivElement>('#nachtschicht')?.style.display).not.toBe('none');
   });

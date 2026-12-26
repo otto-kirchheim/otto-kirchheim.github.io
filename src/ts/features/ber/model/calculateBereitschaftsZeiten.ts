@@ -296,14 +296,14 @@ export default function calculateBereitschaftsZeiten(
     return schichten;
   };
 
-  // Nur wenn ein Nacht-Override vorliegt, je Wochentag aus aZ.nacht + Override auflösen.
-  // Ohne Override bleiben die (aus aZ abgeleiteten) Fensterzeiten maßgeblich – kein Verhaltenswechsel.
+  // Nur wenn abweichende Nachtzeiten vorliegen (Override oder einzelne Wochentage der Arbeitszeit), je Wochentag
+  // auflösen. Sonst bleiben die (aus aZ abgeleiteten) Fensterzeiten maßgeblich.
   const nachtOverride = effectiveSchichtenOverrides?.nacht;
   const hasNachtOverride =
-    !!nachtOverride &&
-    (!!nachtOverride.default ||
-      !!nachtOverride.regelarbeitstage ||
-      Object.keys(nachtOverride.overrides ?? {}).length > 0);
+    !!nachtOverride?.default ||
+    !!nachtOverride?.regelarbeitstage ||
+    Object.keys(nachtOverride?.overrides ?? {}).length > 0 ||
+    Object.keys(datenU.Arbeitszeit.nacht.overrides ?? {}).length > 0;
   const nachtSchichtMerged: IPerWeekdaySchicht | null =
     hasNachtOverride && datenU.Arbeitszeit.nacht.aktiv
       ? mergePerWeekdaySchicht(datenU.Arbeitszeit.nacht, nachtOverride)

@@ -5,11 +5,11 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import hideBereitschaftsNachtfelder from './hideBereitschaftsNachtfelder';
 import { mergePerWeekdaySchicht } from '@/shared/lib/schicht/resolveSchichtDay';
 import { resolveBzBis, resolveBzVon } from './resolveBereitschaftsGrenze';
-import { B_WECHSEL_ZEIT } from './constants';
+import { resolveNachtDaten, resolveNachtZeiten } from './resolveNachtFenster';
 
 /**
  * Füllt die Felder des Bereitschaft-Modals aus einer Vorgabe: Beginn/Ende, Nacht-/Spät-/Sonder-Auswahl und die Uhrzeiten aus der Arbeitszeit
- * (Nachtzeiten aus der Wochentagskonfiguration, sonst aus der Vorgabe mit Wechselzeit als Rückfall). Blendet zuletzt die Nachtfelder passend ein/aus.
+ * (Nacht-Tage aus der Vorgabe, Nachtzeiten aus der Arbeitszeit mit Wechselzeit als Rückfall). Blendet zuletzt die Nachtfelder passend ein/aus.
  *
  * @param parentElement - Modal-Wurzel mit den Feldern `#bA`, `#bAT`, `#bE`, `#bET`, `#nacht`, `#nA`, `#nAT`, `#nE`, `#nET` (Pflicht) und optional `#spaet*`, `#sonder*`.
  * @param vorgabenB - Gewählte Bereitschaftsvorgabe; Tage: 0 = Sonntag, `Nwoche` verschiebt um eine Woche.
@@ -65,29 +65,12 @@ export default function applyBereitschaftsVorgabe(
   if (spaetATInput) spaetATInput.value = spaetConfig?.beginn ?? '';
   if (spaetETInput) spaetETInput.value = spaetConfig?.ende ?? '';
 
-  const nachtConfig = az?.nacht?.aktiv
-    ? resolveSchichtDay(mergePerWeekdaySchicht(az.nacht, vorgabenB.schichtenOverrides?.nacht), weekday)
-    : null;
-
-  if (nachtConfig) {
-    const nachtAnfang = datum.set('hour', 0).set('minute', 0).set('second', 0).set('millisecond', 0);
-    const nachtEnde = nachtConfig.ende < nachtConfig.beginn ? nachtAnfang.add(1, 'day') : nachtAnfang;
-    nAInput.value = nachtAnfang.format('YYYY-MM-DD');
-    nATInput.value = nachtConfig.beginn;
-    nEInput.value = nachtEnde.format('YYYY-MM-DD');
-    nETInput.value = nachtConfig.ende;
-  } else {
-    nAInput.value = datum
-      .isoWeekday(vorgabenB.beginnN.tag === 0 ? 7 : vorgabenB.beginnN.tag)
-      .add(vorgabenB.beginnN.Nwoche ? 7 : 0, 'd')
-      .format('YYYY-MM-DD');
-    nATInput.value = az?.nacht?.aktiv ? az.nacht.default.beginn : B_WECHSEL_ZEIT;
-    nEInput.value = datum
-      .isoWeekday(vorgabenB.endeN.tag === 0 ? 7 : vorgabenB.endeN.tag)
-      .add(vorgabenB.endeN.Nwoche ? 7 : 0, 'd')
-      .format('YYYY-MM-DD');
-    nETInput.value = az?.nacht?.aktiv ? az.nacht.default.ende : B_WECHSEL_ZEIT;
-  }
+  const nachtDaten = resolveNachtDaten(vorgabenB, dayjs(bAInput.value));
+  const nachtZeiten = resolveNachtZeiten(az, vorgabenB.schichtenOverrides, nachtDaten.anfang, nachtDaten.ende);
+  nAInput.value = nachtDaten.anfang.format('YYYY-MM-DD');
+  nATInput.value = nachtZeiten.beginn;
+  nEInput.value = nachtDaten.ende.format('YYYY-MM-DD');
+  nETInput.value = nachtZeiten.ende;
 
   hideBereitschaftsNachtfelder(parentElement);
 }

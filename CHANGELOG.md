@@ -2,6 +2,22 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (274)
+
+### fix (Bereitschaft mit Nacht: nur eine Nacht angelegt)
+
+- Der Dialog „Neue Bereitschaft“ belegt die Nacht-Tage wieder aus der Vorgabe (z. B. So–Mi). Bei aktiver Arbeitszeit
+  Nacht zaehlte bisher nur die Nacht am Starttag, die uebrigen Naechte wurden als Bereitschaft angelegt. Bereits
+  angelegte Zeitraeume werden nicht korrigiert.
+- Ein Nachtbeginn „Sonntag, Folgewoche“ lag eine Woche zu spaet, ohne aktive Arbeitszeit Nacht entstand keine
+  Nachtschicht.
+- Abweichende Nachtzeiten einzelner Wochentage der Arbeitszeit gelten je Nacht.
+
+### test (Coverage, Stapel 1)
+
+- Tests fuer die vier Modul-Tabs, die Dialoge (EA, Nebengeld, EWT, Bereitschaftszeitraum, Passwort), die Knoepfe und
+  Anzeigen der Einstellungen-Seite (E-Mail, Biometrie) und den Merker fuer offene Einstellungen.
+
 ## 2026-12-26 (273)
 
 ### fix (Einstellungen kamen nicht beim Server an)
