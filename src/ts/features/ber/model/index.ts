@@ -1,5 +1,5 @@
 import submitBereitschaftsEinsatz from './submitBereitschaftsEinsatz';
-import { classifyBzCoverage, isBzUnsynced, ensureCompleteBzSynced } from './bzCoverage';
+import { classifyBzCoverage, isBzUnsynced, ensureCompleteBzSynced, getBzFuerEinsatz } from './bzCoverage';
 import type { BzCoverage } from './bzCoverage';
 import { hasOverlap, hasConflictingLre1, hasLre12TooClose } from './bereitschaftsEinsatzPruefungen';
 import applyBereitschaftsVorgabe from './applyBereitschaftsVorgabe';
@@ -37,6 +37,7 @@ export type { BzCoverage };
 export {
   submitBereitschaftsEinsatz,
   classifyBzCoverage,
+  getBzFuerEinsatz,
   isBzUnsynced,
   ensureCompleteBzSynced,
   hasOverlap,

@@ -2,6 +2,17 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (270)
+
+### fix (Bereitschaftseinsatz ueber Monats- und Jahreswechsel)
+
+- Zeitraum-Abdeckung und Einsatz-Pruefungen sehen alle Monate statt nur den gewaehlten; vorher meldete ein Einsatz
+  ueber die Monatsgrenze "nur teilweise vorhanden".
+- Ueber Silvester wird der Januar des Folgejahres nur zur Pruefung geladen. Fehlt er und "Zeitraum anlegen" ist aktiv,
+  wird er direkt auf dem Server angelegt (nicht im Bestand des alten Jahres).
+- "Zeitraum anlegen" verlaengert einen am Monatswechsel endenden Zeitraum nicht mehr in den Folgemonat.
+- Auf der Grenze zweier Zeitraeume zaehlt der Beginn zum folgenden, das Ende zum vorherigen (wie im Backend).
+
 ## 2026-12-26 (269)
 
 ### chore (Abhaengigkeiten: sass 2)

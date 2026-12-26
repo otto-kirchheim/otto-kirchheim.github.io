@@ -1,11 +1,22 @@
 import { LreType } from '@otto-kirchheim/nebengeld-shared';
+import { v4 as uuidv4 } from 'uuid';
+import { bereitschaftszeitraumApi } from './backend';
 import {
   calculateBereitschaftsZeiten,
   getBereitschaftsEinsatzDaten,
   getBereitschaftsZeitraumDaten,
   persistBereitschaftsEinsatzTableData,
 } from '.';
-import { classifyBzCoverage, ensureCompleteBzSynced, resolveGap, resolvePartial, type BzCoverage } from './bzCoverage';
+import {
+  classifyBzCoverage,
+  ensureCompleteBzSynced,
+  getBzFuerEinsatz,
+  ladeJanuarBz,
+  reichtInsFolgejahr,
+  resolveGap,
+  resolvePartial,
+  type BzCoverage,
+} from './bzCoverage';
 import { hasConflictingLre1, hasLre12TooClose, hasOverlap } from './bereitschaftsEinsatzPruefungen';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomHTMLTableElement, IDatenBE, IDatenBZ } from '@/types';
@@ -216,6 +227,28 @@ function handleNone(
   });
 }
 
+/**
+ * Legt den Januar-Anteil eines Silvester-Einsatzes direkt auf dem Server an; er gehört ins Folgejahr und damit
+ * weder in den Storage noch in die Tabelle des geladenen Jahres. Deckt ein Zeitraum ihn schon ab, passiert nichts.
+ *
+ * @param grenze - 01.01. 00:00 des Folgejahres.
+ * @param einsatzEnd - Ende des Einsatzes.
+ * @throws {Error} Wenn ein Januar-Zeitraum nur teilweise passt oder der Server ablehnt.
+ */
+async function legeJanuarBzAn(grenze: ReturnType<typeof dayjs>, einsatzEnd: ReturnType<typeof dayjs>): Promise<void> {
+  const januar = await ladeJanuarBz(grenze.year());
+  const passend = januar.filter(
+    bz => dayjs(String(bz.Beginn)).isBefore(einsatzEnd) && dayjs(String(bz.Ende)).isAfter(grenze),
+  );
+  if (passend.some(bz => !dayjs(String(bz.Beginn)).isAfter(grenze) && !dayjs(String(bz.Ende)).isBefore(einsatzEnd)))
+    return;
+  if (passend.length) throw new Error(`Bitte zuerst den Zeitraum im Januar ${grenze.year()} anpassen.`);
+
+  const neu = { Beginn: grenze.toISOString(), Ende: einsatzEnd.toISOString(), Pause: 0, clientRequestId: uuidv4() };
+  const result = await bereitschaftszeitraumApi.bulk({ create: [neu], update: [], delete: [] }, 1, grenze.year());
+  if (result.errors.length) throw new Error(result.errors[0].message);
+}
+
 // ─── Submit ──────────────────────────────────────────────────────────────────
 
 /**
@@ -266,12 +299,14 @@ export default async function submitBereitschaftsEinsatz(
   const einsatzEndRaw = dayjs(`${Tag}T${daten.Ende}`);
   const einsatzEnd = einsatzEndRaw.isAfter(einsatzStart) ? einsatzEndRaw : einsatzEndRaw.add(1, 'day');
 
-  let coverage = classifyBzCoverage(
-    getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true }),
-    einsatzStart,
-    einsatzEnd,
-  );
-  coverage = await ensureCompleteBzSynced(coverage, einsatzStart, einsatzEnd);
+  let coverage: BzCoverage;
+  try {
+    coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
+    coverage = await ensureCompleteBzSynced(coverage, einsatzStart, einsatzEnd);
+  } catch (error) {
+    console.error(error);
+    return failWith('Die Zeiträume des Folgejahres konnten nicht geladen werden (offline?).', 'error');
+  }
 
   if (coverage.kind !== 'complete') {
     if (!berZeit) return failWith(COVERAGE_WARNING[coverage.kind], 'warning', 5000);
@@ -284,19 +319,26 @@ export default async function submitBereitschaftsEinsatz(
 
     try {
       let needsBeFlush = false;
-      if (coverage.kind === 'gap')
-        ({ needsBeFlush } = handleGap(coverage, tableBZ, tableBE, monat, monthBzs, otherMonths));
-      else if (coverage.kind === 'partial')
-        handlePartial(coverage, einsatzStart, einsatzEnd, tableBZ, monat, savedData);
-      else handleNone(einsatzStart, einsatzEnd, tableBZ, monat, monthBzs, otherMonths);
+      let lokalesEnde = einsatzEnd;
+      let lokal: BzCoverage = coverage;
+      // Über Silvester: Januar-Anteil direkt auf dem Server, lokal nur noch bis zum Jahreswechsel.
+      if (reichtInsFolgejahr(einsatzStart, einsatzEnd)) {
+        lokalesEnde = einsatzEnd.startOf('year');
+        await legeJanuarBzAn(lokalesEnde, einsatzEnd);
+        lokal = classifyBzCoverage(
+          getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }),
+          einsatzStart,
+          lokalesEnde,
+        );
+      }
+
+      if (lokal.kind === 'gap') ({ needsBeFlush } = handleGap(lokal, tableBZ, tableBE, monat, monthBzs, otherMonths));
+      else if (lokal.kind === 'partial') handlePartial(lokal, einsatzStart, lokalesEnde, tableBZ, monat, savedData);
+      else if (lokal.kind === 'none') handleNone(einsatzStart, lokalesEnde, tableBZ, monat, monthBzs, otherMonths);
 
       await flushResource('BZ');
       if (needsBeFlush) await flushResource('BE');
-      coverage = classifyBzCoverage(
-        getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true }),
-        einsatzStart,
-        einsatzEnd,
-      );
+      coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
     } catch (error) {
       Storage.set('dataBZ', savedData);
       Storage.set('dataBE', savedBeData);

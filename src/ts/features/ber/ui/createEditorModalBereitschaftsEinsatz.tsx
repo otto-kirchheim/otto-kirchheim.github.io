@@ -19,6 +19,8 @@ import {
   classifyBzCoverage,
   isBzUnsynced,
   ensureCompleteBzSynced,
+  type BzCoverage,
+  getBzFuerEinsatz,
   getBereitschaftsZeitraumDaten,
   hasConflictingLre1,
   hasLre12TooClose,
@@ -226,12 +228,20 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
       const einsatzEndRaw = dayjs(`${einsatzDate}T${values.Ende}`);
       const einsatzEnd = einsatzEndRaw.isAfter(einsatzStart) ? einsatzEndRaw : einsatzEndRaw.add(1, 'day');
 
-      let coverage = classifyBzCoverage(
-        getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true }),
-        einsatzStart,
-        einsatzEnd,
-      );
-      coverage = await ensureCompleteBzSynced(coverage, einsatzStart, einsatzEnd);
+      let coverage: BzCoverage;
+      try {
+        coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
+        coverage = await ensureCompleteBzSynced(coverage, einsatzStart, einsatzEnd);
+      } catch (error) {
+        console.error(error);
+        createSnackBar({
+          message: 'Bereitschaft<br/>Die Zeiträume des Folgejahres konnten nicht geladen werden (offline?).',
+          status: 'error',
+          timeout: 4500,
+          fixed: true,
+        });
+        return;
+      }
 
       if (coverage.kind !== 'complete') {
         const message =

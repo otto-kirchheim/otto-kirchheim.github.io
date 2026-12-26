@@ -29,6 +29,15 @@ const {
   clearLoadingMock: vi.fn(),
 }));
 
+const { loadYearMock, bulkMock } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
+  loadYearMock: vi.fn(),
+  bulkMock: vi.fn(),
+}));
+
+vi.mock('@/features/ber/model/backend', () => ({
+  bereitschaftszeitraumApi: { loadYear: loadYearMock, bulk: bulkMock },
+}));
+
 vi.mock('@/features/ber/model', () => ({
   calculateBereitschaftsZeiten: calculateBereitschaftsZeitenMock,
   getBereitschaftsEinsatzDaten: getBereitschaftsEinsatzDatenMock,
@@ -595,5 +604,87 @@ describe('submitBereitschaftsEinsatz', () => {
       expect(storageStore.get('dataBZ')).toEqual(previousBzs);
       expect(storageStore.get('dataBE')).toEqual(previousBes);
     });
+  });
+});
+
+describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
+  const iso = (lokal: string): string => new Date(lokal).toISOString();
+  const dezember = createBZ(iso('2026-12-31T07:00'), iso('2027-01-01T00:00'), 'dez');
+  const januar = createBZ(iso('2027-01-01T00:00'), iso('2027-01-01T08:00'), 'jan');
+  const silvester = { Datum: '2026-12-31', ZeitVon: '23:00', ZeitBis: '01:00', LRE: 'LRE 2' };
+
+  beforeEach(() => {
+    document.body.innerHTML = '';
+    vi.clearAllMocks();
+    storageStore.clear();
+    flushResourceMock.mockResolvedValue(undefined);
+    getBereitschaftsEinsatzDatenMock.mockReturnValue([]);
+    getBereitschaftsZeitraumDatenMock.mockReturnValue([dezember]);
+    loadYearMock.mockResolvedValue({ data: [januar], updatedAt: null });
+    bulkMock.mockResolvedValue({ errors: [] });
+  });
+
+  const speichern = async (werte: Record<string, string | boolean>) => {
+    const BE = createTableBEMock();
+    const BZ = createTableBZMock();
+    const result = await submitBereitschaftsEinsatz(createModal(werte), BE.table, BZ.table);
+    return { result, addMock: BE.addMock };
+  };
+
+  it('prüft gegen die Zeiträume aller Monate, nicht nur des gewählten', async () => {
+    const april = createBZ(iso('2026-04-30T07:00'), iso('2026-05-01T00:00'), 'apr');
+    const mai = createBZ(iso('2026-05-01T00:00'), iso('2026-05-01T08:00'), 'mai');
+    getBereitschaftsZeitraumDatenMock.mockReturnValue([april, mai]);
+
+    const { result, addMock } = await speichern({ ...silvester, Datum: '2026-04-30' });
+
+    expect(result).toBe(true);
+    expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['apr', 'mai'] }));
+    expect(getBereitschaftsZeitraumDatenMock).toHaveBeenCalledWith(
+      undefined,
+      undefined,
+      expect.objectContaining({ scope: 'all' }),
+    );
+    expect(loadYearMock).not.toHaveBeenCalled();
+  });
+
+  it('lädt an Silvester den Januar des Folgejahres nach', async () => {
+    const { result, addMock } = await speichern(silvester);
+
+    expect(result).toBe(true);
+    expect(loadYearMock).toHaveBeenCalledWith(2027);
+    expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['dez', 'jan'] }));
+    expect(bulkMock).not.toHaveBeenCalled();
+  });
+
+  it('legt mit berZeit den fehlenden Januar-Anteil nur auf dem Server an', async () => {
+    storageStore.set('dataBZ', [dezember]);
+    loadYearMock.mockResolvedValue({ data: [], updatedAt: null });
+    bulkMock.mockImplementation(async () => {
+      loadYearMock.mockResolvedValue({ data: [januar], updatedAt: null });
+      return { errors: [] };
+    });
+
+    const { result } = await speichern({ ...silvester, berZeit: true });
+
+    expect(result).toBe(true);
+    expect(bulkMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        create: [expect.objectContaining({ Beginn: januar.Beginn, Ende: iso('2027-01-01T01:00') })],
+      }),
+      1,
+      2027,
+    );
+    expect(storageStore.get('dataBZ')).toEqual([dezember]);
+  });
+
+  it('bricht mit Fehlermeldung ab, wenn der Januar nicht ladbar ist', async () => {
+    loadYearMock.mockRejectedValue(new Error('offline'));
+
+    const { result, addMock } = await speichern(silvester);
+
+    expect(result).toBe(false);
+    expect(addMock).not.toHaveBeenCalled();
+    expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
   });
 });

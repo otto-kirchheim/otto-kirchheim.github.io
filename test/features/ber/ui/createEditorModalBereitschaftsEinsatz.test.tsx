@@ -52,6 +52,7 @@ vi.mock('@/shared/lib/storage/Storage', () => ({
 }));
 
 vi.mock('@/features/ber/model', () => ({
+  getBzFuerEinsatz: async () => [],
   classifyBzCoverage: classifyBzCoverageMock,
   ensureCompleteBzSynced: ensureCompleteBzSyncedMock,
   getBereitschaftsZeitraumDaten: getBereitschaftsZeitraumDatenMock,

@@ -19,7 +19,7 @@ export function hasOverlap(
   einsatzEnd: ReturnType<typeof dayjs>,
   exclude?: IDatenBE,
 ): boolean {
-  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true }).some(be => {
+  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }).some(be => {
     if (exclude && isSameBereitschaftsEinsatz(be, exclude)) return false;
     const beDate = dayjs(be.Tag, 'DD.MM.YYYY').format('YYYY-MM-DD');
     const existingStart = dayjs(`${beDate}T${be.Beginn}`);
@@ -39,7 +39,7 @@ export function hasOverlap(
 export function hasLre12TooClose(einsatzStart: ReturnType<typeof dayjs>, exclude?: IDatenBE): boolean {
   const cutoff = einsatzStart.startOf('day').hour(B_WECHSEL_STUNDE).minute(B_WECHSEL_MINUTE).second(0).millisecond(0);
   const windowStart = einsatzStart.isBefore(cutoff) ? cutoff.subtract(1, 'day') : cutoff;
-  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true }).some(be => {
+  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }).some(be => {
     if (be.LRE !== LreType.LRE_1 && be.LRE !== LreType.LRE_2) return false;
     if (exclude && isSameBereitschaftsEinsatz(be, exclude)) return false;
     const beDate = dayjs(be.Tag, 'DD.MM.YYYY').format('YYYY-MM-DD');
@@ -70,7 +70,7 @@ export function hasConflictingLre1(einsatzStart: ReturnType<typeof dayjs>, Tag: 
     ? cutoff.subtract(1, 'day').set('hour', B_WECHSEL_STUNDE).set('minute', B_WECHSEL_MINUTE)
     : cutoff;
   const windowEnd = windowStart.add(1, 'day').set('hour', B_WECHSEL_STUNDE).set('minute', B_WECHSEL_MINUTE);
-  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true }).some(be => {
+  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }).some(be => {
     if (be.LRE !== LreType.LRE_1) return false;
     if (exclude && isSameBereitschaftsEinsatz(be, exclude)) return false;
     const beDate = dayjs(be.Tag, 'DD.MM.YYYY').format('YYYY-MM-DD');

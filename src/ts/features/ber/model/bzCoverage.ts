@@ -2,6 +2,7 @@ import type { IDatenBZ } from '@/types';
 import { B_WECHSEL_MINUTE, B_WECHSEL_STUNDE, getBereitschaftsZeitraumDaten } from '.';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { flushResource } from '@/shared/lib/autosave/autoSave';
+import { bereitschaftszeitraumApi } from './backend';
 
 // ─── Grenz-Hilfsfunktion ─────────────────────────────────────────────────────
 
@@ -23,6 +24,47 @@ function findFirstBoundaryInRange(
   const candidates = [eightB, monthB].filter(b => b.isAfter(start) && b.isBefore(end));
   if (!candidates.length) return null;
   return candidates.reduce((a, b) => (a.isBefore(b) ? a : b));
+}
+
+/**
+ * @param einsatzStart - Beginn des Einsatzes.
+ * @param einsatzEnd - Ende des Einsatzes.
+ * @returns `true`, wenn der Einsatz über den 31.12. in das Folgejahr reicht.
+ */
+export function reichtInsFolgejahr(
+  einsatzStart: ReturnType<typeof dayjs>,
+  einsatzEnd: ReturnType<typeof dayjs>,
+): boolean {
+  return einsatzEnd.isAfter(einsatzStart.startOf('year').add(1, 'year'));
+}
+
+/**
+ * Lädt die Januar-Zeiträume eines Jahres vom Server. Sie dienen nur der Prüfung und kommen in keine Tabelle.
+ *
+ * @param jahr - Folgejahr.
+ * @returns Bereitschaftszeiträume mit Beginn im Januar.
+ */
+export async function ladeJanuarBz(jahr: number): Promise<IDatenBZ[]> {
+  const { data } = await bereitschaftszeitraumApi.loadYear(jahr);
+  return data.filter(bz => dayjs(String(bz.Beginn)).month() === 0);
+}
+
+/**
+ * Zeiträume, gegen die ein Einsatz geprüft wird: alle Monate des geladenen Jahres (ein Einsatz kann über die
+ * Monatsgrenze gehen), über Silvester zusätzlich der Januar des Folgejahres.
+ *
+ * @param einsatzStart - Beginn des Einsatzes.
+ * @param einsatzEnd - Ende des Einsatzes.
+ * @returns Nicht gelöschte Bereitschaftszeiträume.
+ * @throws {Error} Wenn der Januar des Folgejahres nicht geladen werden kann (z. B. offline).
+ */
+export async function getBzFuerEinsatz(
+  einsatzStart: ReturnType<typeof dayjs>,
+  einsatzEnd: ReturnType<typeof dayjs>,
+): Promise<IDatenBZ[]> {
+  const lokal = getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' });
+  if (!reichtInsFolgejahr(einsatzStart, einsatzEnd)) return lokal;
+  return [...lokal, ...(await ladeJanuarBz(einsatzEnd.year()))];
 }
 
 // ─── Coverage-Typen ──────────────────────────────────────────────────────────
@@ -74,11 +116,7 @@ export async function ensureCompleteBzSynced(
   if (coverage.kind !== 'complete') return coverage;
   if (!isBzUnsynced(coverage.startBz) && !isBzUnsynced(coverage.endBz)) return coverage;
   await flushResource('BZ');
-  return classifyBzCoverage(
-    getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true }),
-    einsatzStart,
-    einsatzEnd,
-  );
+  return classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
 }
 
 // ─── Coverage-Klassifikation ─────────────────────────────────────────────────
@@ -99,12 +137,13 @@ export function classifyBzCoverage(
   const startBz = bzData.find(bz => {
     const s = dayjs(String(bz.Beginn));
     const e = dayjs(String(bz.Ende));
-    return einsatzStart.isSameOrAfter(s) && einsatzStart.isSameOrBefore(e);
+    // Auf der Grenze zweier BZ zählt der Beginn zum folgenden, das Ende zum vorherigen (wie im Backend).
+    return einsatzStart.isSameOrAfter(s) && einsatzStart.isBefore(e);
   });
   const endBz = bzData.find(bz => {
     const s = dayjs(String(bz.Beginn));
     const e = dayjs(String(bz.Ende));
-    return einsatzEnd.isSameOrAfter(s) && einsatzEnd.isSameOrBefore(e);
+    return einsatzEnd.isAfter(s) && einsatzEnd.isSameOrBefore(e);
   });
   if (!startBz && !endBz) return { kind: 'none' };
   if (startBz && endBz) {
@@ -147,7 +186,16 @@ export function resolvePartial(
   einsatzStart: ReturnType<typeof dayjs>,
   einsatzEnd: ReturnType<typeof dayjs>,
 ): PartialResolution {
+  // Endet der BZ genau am Monatswechsel, wird er nicht darüber hinaus verlängert: der Rest ist ein eigener BZ.
+  const istMonatswechsel = (zeit: ReturnType<typeof dayjs>): boolean => zeit.isSame(zeit.startOf('month'));
   if (coverage.startBz) {
+    const ende = dayjs(String(coverage.startBz.Ende));
+    if (istMonatswechsel(ende))
+      return {
+        kind: 'extend-end',
+        updatedBz: coverage.startBz,
+        newBz: { Beginn: ende.toISOString(), Ende: einsatzEnd.toISOString(), Pause: 0 },
+      };
     const boundary = findFirstBoundaryInRange(dayjs(String(coverage.startBz.Ende)), einsatzEnd);
     if (boundary)
       return {
@@ -157,7 +205,14 @@ export function resolvePartial(
       };
     return { kind: 'extend-end', updatedBz: { ...coverage.startBz, Ende: einsatzEnd.toISOString() } };
   }
-  const boundary = findFirstBoundaryInRange(einsatzStart, dayjs(String(coverage.endBz!.Beginn)));
+  const beginn = dayjs(String(coverage.endBz!.Beginn));
+  if (istMonatswechsel(beginn))
+    return {
+      kind: 'extend-start',
+      updatedBz: coverage.endBz!,
+      newBz: { Beginn: einsatzStart.toISOString(), Ende: beginn.toISOString(), Pause: 0 },
+    };
+  const boundary = findFirstBoundaryInRange(einsatzStart, beginn);
   if (boundary)
     return {
       kind: 'extend-start',
