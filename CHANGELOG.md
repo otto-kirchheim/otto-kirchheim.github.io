@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (278)
+
+### test (Coverage, Stapel 3)
+
+- Formular-Editor: Ankreuz-Bedingungen, Summen und Rechnungen, Sonderzeilen, Tabellenblock und Feldliste.
+  Produktionscode unveraendert.
+
 ## 2026-12-26 (277)
 
 ### fix (Bereitschaft: 10 h Ruhezeit nach jeder Nachtschicht)
