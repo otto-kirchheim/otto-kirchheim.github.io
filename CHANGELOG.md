@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (280)
+
+### fix (Formular-Editor)
+
+- „Tabelle loeschen“ entfernt die Tabelle jetzt wirklich, samt ihrer Bereiche auf allen Seiten. Bisher blieb die
+  Tabelle stehen und verlor nur ihren Platz auf der aktuellen Seite.
+
 ## 2026-12-26 (279)
 
 ### fix (Formular-Editor)

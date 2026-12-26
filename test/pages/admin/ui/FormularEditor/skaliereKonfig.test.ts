@@ -3,6 +3,7 @@ import {
   benenneSonderzeileUm,
   dreheKonfig,
   loescheSonderzeile,
+  loescheTabelle,
   skaliereKonfig,
 } from '@/pages/admin/ui/FormularEditor/skaliereKonfig';
 import type { Konfig } from '@/pages/admin/ui/FormularEditor/FormularEditor';
@@ -218,5 +219,20 @@ describe('loescheSonderzeile', () => {
     const k = beispielKonfig();
     expect(loescheSonderzeile(k, 'gibtsNicht', 'summe')).toBe(k);
     expect(loescheSonderzeile(k, 'haupt', 'gibtsNicht')).toBe(k);
+  });
+});
+
+describe('loescheTabelle', () => {
+  it('entfernt Tabelle und Bereiche auf jeder Seite, andere bleiben', () => {
+    const k = beispielKonfig();
+    k.tabellen.andere = structuredClone(k.tabellen.haupt!);
+    k.seiten.push({ quelle: 1, felder: {}, bereiche: [{ tabelle: 'haupt' }, { tabelle: 'andere' }] });
+    const vorher = structuredClone(k);
+    const neu = loescheTabelle(k, 'haupt');
+
+    expect(Object.keys(neu.tabellen)).toEqual(['andere']);
+    expect(neu.seiten.map(s => s.bereiche)).toEqual([[], [{ tabelle: 'andere' }]]);
+    expect(k).toEqual(vorher);
+    expect(loescheTabelle(k, 'gibtsNicht')).toBe(k);
   });
 });

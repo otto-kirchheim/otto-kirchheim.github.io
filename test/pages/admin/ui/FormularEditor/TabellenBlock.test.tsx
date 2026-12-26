@@ -4,6 +4,7 @@ import { ladeAdminFeatures } from '@/pages/admin/adminFeatures';
 import { felderMitBeschriftung, feldMitBeschriftung, klickeCheckbox, setzeWert } from '@test/reactRender';
 
 import type { SeitenDef, TabellenDef } from '@otto-kirchheim/nebengeld-shared';
+import { FeldPanel } from '@/pages/admin/ui/FormularEditor/FeldPanel';
 import { TabellenBlock } from '@/pages/admin/ui/FormularEditor/TabellenBlock';
 import type { Armed } from '@/pages/admin/ui/FormularEditor/feldPanelTypen';
 import { werteAuswahl, type FormularCode } from '@/pages/admin/ui/FormularEditor/datenKatalog';
@@ -189,5 +190,32 @@ describe('TabellenBlock: Sonderzeilen platzieren und Vorlagen', () => {
     expect(Object.keys(listen!)).toEqual(['erschwernis']);
     expect(spalten.length).toBeGreaterThan(0);
     expect(spalten.map(s => s.listenPlatz)).toEqual(spalten.map((_, index) => ({ gruppe: 'erschwernis', index })));
+  });
+});
+
+describe('FeldPanel: Tabelle löschen', () => {
+  it('meldet die Löschung in einem Schritt statt Tabellen und Seite nacheinander', () => {
+    const [onTabelleGeloescht, onTabellenChange, onSeiteChange] = [mock(), mock(), mock()];
+    const { container } = zeige(null, () => (
+      <FeldPanel
+        formular="bereitschaft"
+        seite={{ felder: {}, bereiche: [{ tabelle: 't' }] } as unknown as SeitenDef}
+        onSeiteChange={onSeiteChange}
+        tabellen={{ t: tabelle() }}
+        onTabellenChange={onTabellenChange}
+        armed={null}
+        onArm={() => undefined}
+        vorschau={leereVorschau}
+        onSonderzeileUmbenannt={() => undefined}
+        onSonderzeileGeloescht={() => undefined}
+        onTabelleGeloescht={onTabelleGeloescht}
+      />
+    ));
+
+    klick([...container.querySelectorAll('button')].find(b => b.textContent?.includes('Tabelle löschen'))!);
+
+    expect(onTabelleGeloescht.mock.calls).toEqual([['t']]);
+    expect(onTabellenChange).not.toHaveBeenCalled();
+    expect(onSeiteChange).not.toHaveBeenCalled();
   });
 });

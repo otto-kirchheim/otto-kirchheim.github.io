@@ -16,6 +16,7 @@ import {
   benenneSonderzeileUm,
   dreheKonfig,
   loescheSonderzeile,
+  loescheTabelle,
   skaliereKonfig,
   type Drehwinkel,
   type SkalierFaktoren,
@@ -901,6 +902,10 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
                 // Die Platzierungs-Indizes verschieben sich, eine scharfe Markierung träfe die falsche.
                 if (armed?.bereich === 'sonderzeile' && armed.tabelle === tabelle) setArmed(null);
                 onChange(loescheSonderzeile(value, tabelle, name));
+              }}
+              onTabelleGeloescht={tabelle => {
+                if (armed && 'tabelle' in armed && armed.tabelle === tabelle) setArmed(null);
+                onChange(loescheTabelle(value, tabelle));
               }}
             />
           </div>

@@ -57,6 +57,7 @@ export function FeldPanel({
   vorschau,
   onSonderzeileUmbenannt,
   onSonderzeileGeloescht,
+  onTabelleGeloescht,
 }: Props) {
   const [neuerName, setNeuerName] = useState('');
   const signaturAktiv = istGleich(armed, { bereich: 'signaturBild' });
@@ -183,12 +184,7 @@ export function FeldPanel({
             onSonderzeileUmbenannt={(alt, neu) => onSonderzeileUmbenannt(name, alt, neu)}
             onSonderzeileGeloescht={zeile => onSonderzeileGeloescht(name, zeile)}
             onChange={next => onTabellenChange({ ...tabellen, [name]: next })}
-            onDelete={() => {
-              const rest = { ...tabellen };
-              delete rest[name];
-              onTabellenChange(rest);
-              onSeiteChange({ ...seite, bereiche: seite.bereiche.filter(b => b.tabelle !== name) });
-            }}
+            onDelete={() => onTabelleGeloescht(name)}
             onVonSeiteEntfernen={() =>
               onSeiteChange({ ...seite, bereiche: seite.bereiche.filter(b => b.tabelle !== name) })
             }

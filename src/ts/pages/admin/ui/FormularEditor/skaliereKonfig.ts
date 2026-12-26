@@ -226,3 +226,19 @@ export function loescheSonderzeile(k: Konfig, tabelle: string, name: string): Ko
   }
   return kopie;
 }
+
+/**
+ * Löscht eine Datentabelle samt ihrer Bereiche auf JEDER Seite. Ein gemeinsamer Schritt, weil zwei getrennte
+ * Änderungen (Tabellen, dann Seite) auf demselben Ausgangsstand aufbauen und sich überschreiben.
+ *
+ * @param k - Konfiguration.
+ * @param tabelle - Name der Tabelle.
+ * @returns Bereinigte Kopie; bei unbekannter Tabelle dieselbe Instanz `k`.
+ */
+export function loescheTabelle(k: Konfig, tabelle: string): Konfig {
+  if (!(tabelle in k.tabellen)) return k;
+  const kopie: Konfig = structuredClone(k);
+  delete kopie.tabellen[tabelle];
+  for (const seite of kopie.seiten) seite.bereiche = seite.bereiche.filter(b => b.tabelle !== tabelle);
+  return kopie;
+}
