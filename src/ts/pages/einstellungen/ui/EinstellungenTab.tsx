@@ -21,6 +21,7 @@ import PersoenlicheDatenPanel from '@/pages/einstellungen/ui/PersoenlicheDatenPa
 import type { IEinstellungenSection } from '@/types';
 import { useEinstellungenTeile } from '@/shared/model/einstellungen/einstellungenTeile';
 import useFeatureTabsVisible from '@/shared/model/navigation/useFeatureTabsVisible';
+import dayjs from '@/shared/lib/date/configDayjs';
 
 /**
  * Ein Abschnitt des Einstellungen-Akkordeons. Der "offen"-Zustand liegt im
@@ -100,6 +101,8 @@ export default function EinstellungenTab() {
   // Abschnitte der Features (Bereitschaft, Fahrzeiten, Zulagen ...) aus deren Einstellungen-Slot, nach `order` zwischen den globalen.
   // Abschnitte deaktivierter Features ("Sichtbare Bereiche") sind ausgeblendet, sobald `aktivierteTabs` gesetzt ist (`updateTabVisibility`).
   const featureTabs = useFeatureTabsVisible();
+  // Weiter als ins Folgejahr liefert der Server keine Geld-Vorgaben.
+  const maxJahr = dayjs().year() + 1;
   const featureAbschnitte = useEinstellungenTeile().flatMap(teil => {
     const navId = featureRegistry.meta(teil.id)?.legacy.navId;
     const versteckt = navId !== undefined && !featureTabs.nav(navId);
@@ -258,11 +261,11 @@ export default function EinstellungenTab() {
                 variant="floating"
                 icon="calendar"
                 type="number"
-                placeholder="2026"
+                placeholder={String(maxJahr - 1)}
                 min={2021}
-                max={2030}
+                max={maxJahr}
                 required
-                invalidMessage="Bitte ein Jahr zwischen 2021 und 2030 angeben."
+                invalidMessage={`Bitte ein Jahr zwischen 2021 und ${maxJahr} angeben.`}
               >
                 <DBTooltip placement="top">Achtung: Vor Jahreswechsel Speichern!!</DBTooltip>
               </DBInput>

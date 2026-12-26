@@ -64,6 +64,19 @@ describe('Einstellungen ueber Feature-Slots', () => {
     render(null, container);
   });
 
+  it('begrenzt die Jahresauswahl auf das Folgejahr', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    render(<EinstellungenTab />, container);
+    // DBInput setzt die `id` am <input> erst nach dem ersten Effekt.
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const jahr = container.querySelector<HTMLInputElement>('#Jahr')!;
+    expect(jahr.max).toBe(String(new Date().getFullYear() + 1));
+    expect(jahr.min).toBe('2021');
+    render(null, container);
+  });
+
   it('blendet die Abschnitte deaktivierter Features aus, ohne sie abzubauen (Werte bleiben erhalten)', () => {
     const container = document.createElement('div');
     document.body.appendChild(container);

@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (271)
+
+### fix (Jahresauswahl nur bis zum Folgejahr)
+
+- Das Feld "Jahr" in den Einstellungen erlaubt 2021 bis aktuelles Jahr + 1 (vorher fest bis 2030); weiter liefert das
+  Backend keine Geld-Vorgaben mehr.
+
 ## 2026-12-26 (270)
 
 ### fix (Bereitschaftseinsatz ueber Monats- und Jahreswechsel)
