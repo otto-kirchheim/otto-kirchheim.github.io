@@ -12,7 +12,7 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 
 - Abgemeldet (samt Loeschen der lokalen Daten) wird nur noch, wenn der Server das Refresh-Token mit 401 ablehnt. Netzfehler,
   429 und 5xx behalten Tokens und ungespeicherte Eintraege. Ausnahme: geht nur die Antwort auf den Refresh verloren,
-  wird er mit dem schon verbrauchten Token wiederholt -- 401 und Abmeldung wie bisher.
+  wird er mit dem schon verbrauchten Token wiederholt -- das faengt das Backend (2026-12-26 (12)) 5 Minuten lang ab.
 - Der Refresh-Zaehler beginnt nach jeder angenommenen Anfrage neu; vorher meldete der vierte Refresh ab.
 
 ### fix (Speichern einer einzelnen Aenderung)
