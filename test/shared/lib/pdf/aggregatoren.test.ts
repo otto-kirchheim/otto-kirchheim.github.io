@@ -297,3 +297,29 @@ describe('summeGruppe (rohe Gesamtsumme ALLER Einträge einer Listen-Gruppe, una
     expect(summeGruppe([], gruppe)).toBe(0);
   });
 });
+
+describe('trifftBedingung: Grenzen und Werte', () => {
+  const bereich = (von: string | number, bis: string | number, x: unknown) =>
+    trifftBedingung({ feld: 'x', bereich: { von, bis }, dann: 'X' }, { x });
+
+  it('eine leere Grenze ist offen, 0 ist eine Grenze', () => {
+    expect([4, 5, 500].map(x => bereich(5, '', x))).toEqual([false, true, true]);
+    expect([-1, 4, 5].map(x => bereich('', '5', x))).toEqual([true, true, false]);
+    expect([-1, 0].map(x => bereich(0, '', x))).toEqual([false, true]);
+    expect([-1, 0].map(x => bereich('', 0, x))).toEqual([true, false]);
+  });
+
+  it('ohne beide Grenzen gilt die Werte-Liste, nicht „alles“', () => {
+    const w = { feld: 'x', werte: [true], bereich: { von: '', bis: '' }, dann: 'X' };
+    expect([true, false].map(x => trifftBedingung(w, { x }))).toEqual([true, false]);
+    expect(bereich('', '', 7)).toBe(false);
+  });
+
+  it('eine Zahl trifft den gleichwertigen Text, Texte bleiben exakt', () => {
+    const trifft = (werte: string[], x: unknown) => trifftBedingung({ feld: 'x', werte, dann: 'X' }, { x });
+    expect(trifft(['8'], 8)).toBe(true);
+    expect(trifft([''], 0)).toBe(false);
+    expect(trifft(['40'], '040')).toBe(false);
+    expect(trifft(['1'], true)).toBe(false);
+  });
+});

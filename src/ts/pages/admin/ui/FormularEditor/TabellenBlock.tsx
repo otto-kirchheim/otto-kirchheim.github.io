@@ -2,8 +2,8 @@ import type { Spalte, SeitenDef, TabellenBereich, TabellenDef, Zeile } from '@ot
 import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import { berechneteEintraege } from './aggregationsHelfer';
 import { katalogZeilenFelder, werteAuswahl, zeilenQuellen, type FormularCode } from './datenKatalog';
-import { Abschnitt, ScharfButton, ZahlFeld } from './feldPanelGemeinsam';
-import { istGleich } from './feldPanelHelfer';
+import { Abschnitt, ListenFeld, ScharfButton, ZahlFeld } from './feldPanelGemeinsam';
+import { istGleich, mitSpaltenfolge } from './feldPanelHelfer';
 import type { Armed, Vorschau } from './feldPanelTypen';
 import { ListenGruppen } from './ListenGruppen';
 import { SonderZeilen } from './SonderZeilen';
@@ -12,7 +12,7 @@ import { SpalteZeile } from './SpalteZeile';
 import { WertVorschau } from './WertVorschau';
 import { sonderZeileZelleWert, zeilenFuerUeber } from '@/shared/lib/pdf/wert';
 import { DBButton, DBCheckbox, DBTooltip, DBStack } from '@db-ux/react-core-components';
-import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
+import { DbAuswahl } from '@/shared/ui/form/DbFeld';
 
 /**
  * Schlüssel für eine neu angelegte Spalte, ohne eine bestehende Spalte derselben Tabelle zu überschreiben.
@@ -109,6 +109,19 @@ export function TabellenBlock({
   function setzeSpalten(next: Spalte[]) {
     if (eigeneSpalten) setzeBereich({ spalten: next });
     else onChange({ ...tabelle, spalten: next });
+  }
+
+  /**
+   * Wie `setzeSpalten`, für Löschen und Verschieben: die Spaltennummern der Sonderzeilen ziehen mit (nur bei den
+   * Tabellen-Spalten, die Sonderzeilen gelten für alle Seiten), eine scharfe Spalte an anderer Stelle wird entschärft.
+   *
+   * @param next - Neue Spaltenliste aus denselben Spalten-Objekten.
+   */
+  function ordneSpalten(next: Spalte[]) {
+    if (armed?.bereich === 'spalte' && armed.tabelle === name && next[armed.index] !== spalten[armed.index])
+      onArm(null);
+    if (eigeneSpalten) setzeBereich({ spalten: next });
+    else onChange(mitSpaltenfolge(tabelle, next));
   }
 
   // startY, Höhe und Zeilen bilden EINE Gruppe ("Datenzeile"): entweder kommen alle drei aus der
@@ -248,24 +261,13 @@ export function TabellenBlock({
               ))}
             </DBStack>
           ) : (
-            <DbFeld
+            <ListenFeld
               beschriftung="Werte, durch Komma getrennt"
               dicht
               feldKlasse="schrift-mono"
               placeholder="Werte, durch Komma getrennt"
-              value={tabelle.filter.werte.join(', ')}
-              onChange={e =>
-                onChange({
-                  ...tabelle,
-                  filter: {
-                    ...tabelle.filter!,
-                    werte: (e.target as HTMLInputElement).value
-                      .split(',')
-                      .map(t => t.trim())
-                      .filter(Boolean),
-                  },
-                })
-              }
+              werte={tabelle.filter.werte}
+              onWerte={werte => onChange({ ...tabelle, filter: { ...tabelle.filter!, werte } })}
             />
           )}
         </div>
@@ -529,13 +531,13 @@ export function TabellenBlock({
               )
             }
             onChange={next => setzeSpalten(spalten.map((s, i) => (i === index ? next : s)))}
-            onDelete={() => setzeSpalten(spalten.filter((_, i) => i !== index))}
+            onDelete={() => ordneSpalten(spalten.filter((_, i) => i !== index))}
             onMove={richtung => {
               const ziel = index + richtung;
               if (ziel < 0 || ziel >= spalten.length) return;
               const kopie = [...spalten];
               [kopie[index], kopie[ziel]] = [kopie[ziel]!, kopie[index]!];
-              setzeSpalten(kopie);
+              ordneSpalten(kopie);
             }}
           />
         ))}

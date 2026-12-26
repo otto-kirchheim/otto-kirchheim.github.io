@@ -115,3 +115,10 @@ describe('tabellenZeilen', () => {
     expect(zeilen.map(z => z.lang)).toEqual(['1', '1', '1']);
   });
 });
+
+describe('tabellenZeilen: Filter auf Zahlenfeld', () => {
+  it('findet die Zahl auch, wenn der Filterwert als Text eingegeben wurde', () => {
+    const tabelle = { quelle: 'D', filter: { feld: 'PrivatKm', werte: ['8'] }, spalten: [] } as unknown as TabellenDef;
+    expect(tabellenZeilen({ D: [{ PrivatKm: 8 }, { PrivatKm: 9 }] }, tabelle)).toEqual([{ PrivatKm: 8 }]);
+  });
+});

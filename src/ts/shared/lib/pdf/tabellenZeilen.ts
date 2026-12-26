@@ -1,4 +1,4 @@
-import { berechneZeile, trifftBedingung } from './aggregatoren';
+import { berechneZeile, istEinerVon, trifftBedingung } from './aggregatoren';
 import { get } from './get';
 import type { Daten, TabellenDef, Zeile } from '@otto-kirchheim/nebengeld-shared';
 
@@ -43,7 +43,7 @@ function mitBerechnetenSpalten(zeile: Zeile, tabelle: TabellenDef): Zeile {
 export function tabellenZeilen(daten: Daten, tabelle: TabellenDef): Zeile[] {
   const alle = (get(daten, tabelle.quelle) as Zeile[] | undefined) ?? [];
   const gefiltert = tabelle.filter
-    ? alle.filter(zeile => tabelle.filter!.werte.includes(zeile[tabelle.filter!.feld] as string | number))
+    ? alle.filter(zeile => istEinerVon(tabelle.filter!.werte, zeile[tabelle.filter!.feld]))
     : alle;
   return gefiltert.map(zeile => mitBerechnetenSpalten(zeile, tabelle));
 }

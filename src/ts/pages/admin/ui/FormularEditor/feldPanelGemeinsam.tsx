@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 import type { Ausrichtung, Drehung, Format } from '@otto-kirchheim/nebengeld-shared';
 import { FormatEingabe } from './FormatEingabe';
@@ -330,5 +330,42 @@ export function DarstellungsFelder<
         </div>
       </DBStack>
     </>
+  );
+}
+
+/** Zerlegt eine Komma-Liste; leere Einträge fallen weg. */
+const teileListe = (text: string): string[] =>
+  text
+    .split(',')
+    .map(t => t.trim())
+    .filter(Boolean);
+
+/**
+ * Eingabe für eine Komma-getrennte Liste. Gezeigt wird der getippte Text, solange er zur gespeicherten Liste passt --
+ * ein direkt aus der Liste gebautes `value` verschluckte jedes frisch getippte Komma.
+ *
+ * @param props - `werte` die gespeicherte Liste, `onWerte` bei jeder Eingabe, sonst wie `DbFeld`.
+ */
+export function ListenFeld({
+  werte,
+  onWerte,
+  ...props
+}: Omit<ComponentProps<typeof DbFeld>, 'value' | 'onChange' | 'onBlur'> & {
+  werte: readonly (string | number | boolean)[];
+  onWerte: (werte: string[]) => void;
+}) {
+  const [entwurf, setEntwurf] = useState<string>();
+  const gespeichert = werte.join(', ');
+  return (
+    <DbFeld
+      {...props}
+      value={entwurf !== undefined && teileListe(entwurf).join(', ') === gespeichert ? entwurf : gespeichert}
+      onChange={e => {
+        const text = (e.target as HTMLInputElement).value;
+        setEntwurf(text);
+        onWerte(teileListe(text));
+      }}
+      onBlur={() => setEntwurf(undefined)}
+    />
   );
 }

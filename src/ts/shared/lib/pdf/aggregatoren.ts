@@ -239,21 +239,48 @@ export function berechneZeile(b: ZeilenBerechnet, zeile: Zeile): number {
 }
 
 /**
- * Prüft eine Ankreuz-Bedingung gegen eine Zeile. Geprüft wird `feld` oder `berechnet`; verglichen per
- * `werte` (Mitgliedschaft) oder `bereich` (`von` einschließlich, `bis` ausschließlich, gelesen über
- * `alsVergleichswert`).
+ * Werte-Liste einer Bedingung bzw. eines Tabellenfilters. Der Editor speichert eingetippte Werte als Text, Felder wie
+ * `PrivatKm` liefern Zahlen -- eine Zahl trifft deshalb auch den gleichwertigen Text. Alles andere muss exakt
+ * übereinstimmen (`'040'` ist nicht `'40'`).
+ *
+ * @param werte - Erlaubte Werte.
+ * @param roh - Wert aus den Daten.
+ * @returns `true`, wenn `roh` in der Liste steht.
+ */
+export function istEinerVon(werte: readonly unknown[], roh: unknown): boolean {
+  return werte.some(
+    w => w === roh || (typeof roh === 'number' && typeof w === 'string' && w.trim() !== '' && Number(w) === roh),
+  );
+}
+
+/**
+ * Vergleich einer Ankreuz-Bedingung: `bereich` (`von` einschließlich, `bis` ausschließlich, gelesen über
+ * `alsVergleichswert`; eine leere Grenze ist offen) oder `werte`. Ein Bereich ohne beide Grenzen ist noch nicht
+ * ausgefüllt und zählt nicht -- sonst träfe er jede Zeile.
+ *
+ * @param w - Vergleichsteil der Bedingung.
+ * @param roh - Geprüfter Wert.
+ * @returns `true`, wenn die Bedingung zutrifft.
+ */
+export function trifftVergleich(w: Pick<Bedingung, 'werte' | 'bereich'>, roh: unknown): boolean {
+  const { von, bis } = w.bereich ?? { von: '', bis: '' };
+  const offenVon = String(von).trim() === '';
+  const offenBis = String(bis).trim() === '';
+  if (offenVon && offenBis) return istEinerVon(w.werte ?? [], roh);
+  const wert = alsVergleichswert(roh);
+  return (offenVon || wert >= alsVergleichswert(von)) && (offenBis || wert < alsVergleichswert(bis));
+}
+
+/**
+ * Prüft eine Ankreuz-Bedingung gegen eine Zeile. Geprüft wird `feld` oder `berechnet`, verglichen per
+ * `trifftVergleich`.
  *
  * @param w - Bedingung (`feld` oder `berechnet`, dazu `werte` oder `bereich`).
  * @param zeile - Datenzeile.
  * @returns `true`, wenn die Zeile die Bedingung erfüllt.
  */
 export function trifftBedingung(w: Bedingung, zeile: Zeile): boolean {
-  const roh = w.berechnet ? berechneZeile(w.berechnet, zeile) : zeile[w.feld!];
-  if (w.bereich) {
-    const wert = alsVergleichswert(roh);
-    return wert >= alsVergleichswert(w.bereich.von) && wert < alsVergleichswert(w.bereich.bis);
-  }
-  return (w.werte ?? []).includes(roh as string | number | boolean);
+  return trifftVergleich(w, w.berechnet ? berechneZeile(w.berechnet, zeile) : zeile[w.feld!]);
 }
 
 /**

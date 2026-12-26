@@ -130,10 +130,15 @@ export function FeldPanel({
   }
 
   /**
-   * Legt eine neue Datentabelle unter dem eingegebenen Namen (sonst `tabelleN`) mit der ersten Zeilenquelle des Formulars an; existiert der Name schon, passiert nichts.
+   * Legt eine neue Datentabelle unter dem eingegebenen Namen (sonst dem nächsten freien `tabelleN`) mit der ersten Zeilenquelle des Formulars an; existiert der Name schon, passiert nichts.
    */
   function tabelleAnlegen() {
-    const name = neuerName.trim() || `tabelle${Object.keys(tabellen).length + 1}`;
+    let name = neuerName.trim();
+    if (!name) {
+      let nummer = Object.keys(tabellen).length + 1;
+      while (tabellen[`tabelle${nummer}`]) nummer++;
+      name = `tabelle${nummer}`;
+    }
     if (tabellen[name]) return;
     onTabellenChange({
       ...tabellen,

@@ -9,6 +9,7 @@ import {
 } from './datenKatalog';
 import { DBButton, DBCheckbox, DBTooltip, DBStack } from '@db-ux/react-core-components';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
+import { ListenFeld } from './feldPanelGemeinsam';
 
 type Props = {
   tabelle: TabellenDef;
@@ -111,21 +112,15 @@ export function ListenGruppen({ tabelle, formular, onChange, onVorlage }: Props)
               </div>
             </div>
 
-            <DbFeld
+            <ListenFeld
               beschriftung="Schlüssel, durch Komma getrennt"
               dicht
               className="luft-unten-2xs"
               feldKlasse="schrift-mono"
               title="Erlaubte Schlüssel, durch Komma getrennt — diese Reihenfolge bestimmt die Platzvergabe"
               placeholder="Schlüssel, durch Komma getrennt"
-              value={(gruppe.auswahl ?? []).join(', ')}
-              onChange={e => {
-                const auswahl = (e.target as HTMLInputElement).value
-                  .split(',')
-                  .map(t => t.trim())
-                  .filter(Boolean);
-                setzeGruppe(name, { ...gruppe, auswahl: auswahl.length > 0 ? auswahl : undefined });
-              }}
+              werte={gruppe.auswahl ?? []}
+              onWerte={auswahl => setzeGruppe(name, { ...gruppe, auswahl: auswahl.length > 0 ? auswahl : undefined })}
             />
 
             {kategorie && (

@@ -1,4 +1,4 @@
-import { OPS, alsVergleichswert, datumMitFrist, summeGruppe, summeUeberListe, trifftBedingung } from './aggregatoren';
+import { OPS, datumMitFrist, summeGruppe, summeUeberListe, trifftBedingung, trifftVergleich } from './aggregatoren';
 import { formatiereWert } from './format';
 import { get } from './get';
 import { listenBeschriftung, schluesselAufPlatz } from './listen';
@@ -333,12 +333,7 @@ export function sonderZeileZelleRoh(
  * @returns `true`, wenn die Bedingung zutrifft.
  */
 function trifftFeldBedingung(w: FeldBedingung, daten: Daten, kontext: Kontext): boolean {
-  const roh = w.berechnet ? berechneAggregation(w.berechnet, daten, kontext) : get(daten, w.feld!);
-  if (w.bereich) {
-    const wert = alsVergleichswert(roh);
-    return wert >= alsVergleichswert(w.bereich.von) && wert < alsVergleichswert(w.bereich.bis);
-  }
-  return (w.werte ?? []).includes(roh as string | number | boolean);
+  return trifftVergleich(w, w.berechnet ? berechneAggregation(w.berechnet, daten, kontext) : get(daten, w.feld!));
 }
 
 /**

@@ -767,3 +767,14 @@ describe('wert', () => {
     });
   });
 });
+
+describe('Feld-Bedingung: Zahl gegen Text und offene Grenze', () => {
+  const feld = (wenn: NonNullable<Feld['wenn']>): Feld => ({ x: 0, y: 0, size: 10, wenn });
+
+  it('kreuzt ein Zahlenfeld über Werte-Liste und halb offenen Bereich an', () => {
+    expect(wert(feld({ feld: 'Monat', werte: ['3'], dann: 'X' }), 'k', { Monat: 3 }, kontext)).toBe('X');
+    expect(wert(feld({ feld: 'Monat', bereich: { von: 3, bis: '' }, dann: 'X' }), 'k', { Monat: 4 }, kontext)).toBe(
+      'X',
+    );
+  });
+});

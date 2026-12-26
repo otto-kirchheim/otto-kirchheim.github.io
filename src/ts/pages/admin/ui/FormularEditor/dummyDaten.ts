@@ -204,12 +204,15 @@ function macheZeile(
           if (wert !== undefined) zeile[pfad] ??= wert as string | number;
         }
         fuelleOperanden(spalte.wenn.berechnet, zeile, index);
-      } else if (spalte.wenn.feld && spalte.wenn.bereich) {
+      } else if (spalte.wenn.feld && spalte.wenn.bereich && `${spalte.wenn.bereich.von}${spalte.wenn.bereich.bis}`) {
         // `bereich` statt `werte` (z.B. `Wohnung8bis14` über `{ von: 1, bis: 2 }`): `von`/`bis` sind selbst kein
         // gültiger Zeilenwert, daher per `alsVergleichswert` in eine Zahl umrechnen. `von` liegt IMMER im
         // Bereich, `bis` NIE (ausschließlich): gerade Zeilen treffen, ungerade nicht -- beide Fälle sichtbar.
-        zeile[spalte.wenn.feld] ??=
-          index % 2 === 0 ? alsVergleichswert(spalte.wenn.bereich.von) : alsVergleichswert(spalte.wenn.bereich.bis);
+        // Offene Grenze: knapp neben der anderen.
+        const { von, bis } = spalte.wenn.bereich;
+        const treffer = `${von}` === '' ? alsVergleichswert(bis) - 1 : alsVergleichswert(von);
+        const daneben = `${bis}` === '' ? alsVergleichswert(von) - 1 : alsVergleichswert(bis);
+        zeile[spalte.wenn.feld] ??= index % 2 === 0 ? treffer : daneben;
       } else if (index % 2 === 0 && spalte.wenn.feld) {
         // Jede zweite Zeile erfüllt die Bedingung, damit beide Fälle sichtbar sind.
         zeile[spalte.wenn.feld] ??= spalte.wenn.werte?.[0] ?? '';

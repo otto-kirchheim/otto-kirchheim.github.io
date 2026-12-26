@@ -1,4 +1,4 @@
-import type { Feld } from '@otto-kirchheim/nebengeld-shared';
+import type { Feld, Spalte, TabellenDef } from '@otto-kirchheim/nebengeld-shared';
 import type { Armed } from './feldPanelTypen';
 
 /**
@@ -53,4 +53,29 @@ export function findeSignaturFelder(felder: Record<string, Feld>): {
     datum: eintraege.find(([key, f]) => f.nurBeiSignatur && !UNTERSCHRIFTSNAME_KEY.test(key)),
     name: eintraege.find(([key, f]) => f.nurBeiSignatur && UNTERSCHRIFTSNAME_KEY.test(key)),
   };
+}
+
+/**
+ * Setzt gelöschte oder verschobene Spalten und zieht die Spaltennummern der Sonderzeilen mit; Zellen gelöschter
+ * Spalten fallen weg.
+ *
+ * @param tabelle - Tabelle vor der Änderung.
+ * @param spalten - Neue Spaltenliste aus denselben Objekten wie `tabelle.spalten`.
+ * @returns Die geänderte Tabelle.
+ */
+export function mitSpaltenfolge(tabelle: TabellenDef, spalten: Spalte[]): TabellenDef {
+  if (!tabelle.sonderzeilen) return { ...tabelle, spalten };
+  const sonderzeilen = Object.fromEntries(
+    Object.entries(tabelle.sonderzeilen).map(([name, zeile]) => [
+      name,
+      {
+        ...zeile,
+        zellen: zeile.zellen.flatMap(zelle => {
+          const spaltenIndex = spalten.indexOf(tabelle.spalten[zelle.spaltenIndex]!);
+          return spaltenIndex < 0 ? [] : [{ ...zelle, spaltenIndex }];
+        }),
+      },
+    ]),
+  );
+  return { ...tabelle, spalten, sonderzeilen };
 }

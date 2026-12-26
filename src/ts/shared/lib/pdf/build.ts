@@ -155,8 +155,8 @@ function verbinde(a: TabellenZeilen, b: TabellenZeilen): TabellenZeilen {
 /**
  * Spalte, die eine Sonderzeilen-Zelle referenziert -- über die Position, nicht `key` (der bleibt bei
  * dynamischen UND Ankreuz-Spalten regelmäßig leer, siehe `SonderZeileZelle`-Kommentar in `shared`).
- * Nach einem Löschen/Verschieben von Spalten kann der Index ins Leere zeigen -- die Zelle wird dann
- * beim Rendern übersprungen statt eine falsche Spalte zu treffen.
+ * Der Editor zieht den Index beim Löschen/Verschieben von Tabellen-Spalten mit; ein Seitenbereich mit eigenen
+ * Spalten muss dieselbe Reihenfolge haben. Zeigt der Index ins Leere, wird die Zelle übersprungen.
  *
  * @param spalten - Spalten der Tabelle bzw. des Seitenbereichs.
  * @param zelle - Sonderzeilen-Zelle mit `spaltenIndex`.

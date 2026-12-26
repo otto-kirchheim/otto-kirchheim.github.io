@@ -2,6 +2,19 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (281)
+
+### fix (Formular-Editor und PDF-Bedingungen)
+
+- Komma-Felder (Werte-Liste, Tabellenfilter, Listen-Schluessel) verschlucken das getippte Komma nicht mehr.
+- Werte-Liste und Tabellenfilter treffen auch Zahlenfelder (Text „8“ trifft die Zahl 8). Vorlagen, die bisher nie
+  angekreuzt haben bzw. leere Tabellen druckten, wirken jetzt.
+- Wertebereich: eine leere Grenze ist offen („ab 5“ = alles ab 5). Ohne beide Grenzen zaehlt die Werte-Liste.
+- Spalte loeschen/verschieben: die Sonderzeilen-Zellen bleiben bei ihrer Spalte. Bereits verrutschte Summen werden
+  nicht korrigiert. Seiten mit eigenen Spalten muessen dieselbe Reihenfolge haben wie die Tabelle.
+- Eine scharfe Spalte wird entschaerft, wenn an ihrer Stelle danach eine andere steht.
+- „+ Tabelle“ nimmt den naechsten freien Namen.
+
 ## 2026-12-26 (280)
 
 ### fix (Formular-Editor)

@@ -1,6 +1,7 @@
 import type { Bedingung, Feld, FeldBedingung, Spalte, TabellenDef } from '@otto-kirchheim/nebengeld-shared';
 import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import { AggregationEditor, Rechnung } from './aggregationUndRechnung';
+import { ListenFeld } from './feldPanelGemeinsam';
 import {
   gruppiere,
   istBooleanFeld,
@@ -94,7 +95,7 @@ function VergleichWahl({
             <DBButton
               type="button"
               variant={wenn.bereich ? 'brand' : 'outlined'}
-              title="Kreuz nur, wenn der Wert in diesem Bereich liegt (von einschließlich, bis ausschließlich) -- Zahl, Uhrzeit oder Datum, je nachdem was das Feld liefert"
+              title="Kreuz nur, wenn der Wert in diesem Bereich liegt (von einschließlich, bis ausschließlich, eine leere Grenze ist offen) -- Zahl, Uhrzeit oder Datum, je nachdem was das Feld liefert"
               onClick={() => onChange({ bereich: wenn.bereich ?? { von: '', bis: '' }, werte: undefined })}
             >
               Wertebereich
@@ -144,20 +145,13 @@ function VergleichWahl({
           ))}
         </DBStack>
       ) : (
-        <DbFeld
+        <ListenFeld
           beschriftung="Werte, durch Komma getrennt"
           dicht
           feldKlasse="schrift-mono"
           placeholder="Werte, durch Komma getrennt"
-          value={(wenn.werte ?? []).join(', ')}
-          onChange={e =>
-            onChange({
-              werte: (e.target as HTMLInputElement).value
-                .split(',')
-                .map(t => t.trim())
-                .filter(Boolean),
-            })
-          }
+          werte={wenn.werte ?? []}
+          onWerte={werte => onChange({ werte })}
         />
       )}
     </>
