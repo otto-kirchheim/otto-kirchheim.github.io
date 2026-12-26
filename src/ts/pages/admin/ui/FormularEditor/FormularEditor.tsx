@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 
 import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import { hoeheFuer, maxZeilenFuer, spaltenFuer, startYFuer } from '@/shared/lib/pdf/spaltenFuer';
+import { mitSpaltenIds } from '@otto-kirchheim/nebengeld-shared';
 import type { Feld, Schriftart, SeitenDef, Spalte, Version } from '@otto-kirchheim/nebengeld-shared';
 import { build } from '@/shared/lib/pdf/build';
 import { konfigSchema } from '@/shared/lib/pdf/configSchema';
@@ -219,7 +220,10 @@ function sammleRechtecke(
  *
  * @param props - Formular, lokal gewählte Vorlagen-PDF, Konfiguration (`value`) und `onChange` mit der geänderten.
  */
-export function FormularEditor({ formular, datei, value, onChange }: Props) {
+export function FormularEditor({ formular, datei, value: eingang, onChange: melde }: Props) {
+  // Feste Spalten-IDs schon beim Lesen (alte Vorlagen) und bei jeder Änderung (neue Spalten und Zellen).
+  const value = useMemo(() => mitSpaltenIds(eingang), [eingang]);
+  const onChange = (naechste: Konfig) => melde(mitSpaltenIds(naechste));
   const [tab, setTab] = useState(0);
   const [armed, setArmed] = useState<Armed | null>(null);
   const [vorschauLaeuft, setVorschauLaeuft] = useState<Werteart | 'benutzer' | null>(null);

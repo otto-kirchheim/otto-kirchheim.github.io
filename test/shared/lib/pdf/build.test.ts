@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 import { PDFDict, PDFDocument, PDFName } from '@cantoo/pdf-lib';
-import type { Spalte, Version } from '@otto-kirchheim/nebengeld-shared';
-import { build, spalteFuerZelle, zellGeometrie } from '@/shared/lib/pdf/build';
+import { spalteFuerZelle, type Spalte, type Version } from '@otto-kirchheim/nebengeld-shared';
+import { build, zellGeometrie } from '@/shared/lib/pdf/build';
 
 const vorlagePfad = `${import.meta.dir}/../../../fixtures/test_1seitig.pdf`;
 

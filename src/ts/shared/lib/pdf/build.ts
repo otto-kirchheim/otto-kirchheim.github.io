@@ -3,6 +3,7 @@ import { hoeheFuer, spaltenFuer, startYFuer } from './spaltenFuer';
 import { loeseListenAuf } from './listen';
 import type { ListenAufloesung } from './listen';
 import { tabellenZeilen } from './tabellenZeilen';
+import { spalteFuerZelle } from '@otto-kirchheim/nebengeld-shared';
 import type { Daten, Schriftart, Spalte, SonderZeileZelle, Version } from '@otto-kirchheim/nebengeld-shared';
 import { zeichne, type FontSet } from './zeichne';
 import { sonderZeileZelleWert, wert, zeilenFuerUeber, type Kontext, type TabellenZeilen } from './wert';
@@ -150,20 +151,6 @@ function verbinde(a: TabellenZeilen, b: TabellenZeilen): TabellenZeilen {
   const zusammen: TabellenZeilen = { ...a };
   for (const [name, zeilen] of Object.entries(b)) zusammen[name] = [...(zusammen[name] ?? []), ...zeilen];
   return zusammen;
-}
-
-/**
- * Spalte, die eine Sonderzeilen-Zelle referenziert -- über die Position, nicht `key` (der bleibt bei
- * dynamischen UND Ankreuz-Spalten regelmäßig leer, siehe `SonderZeileZelle`-Kommentar in `shared`).
- * Der Editor zieht den Index beim Löschen/Verschieben von Tabellen-Spalten mit; ein Seitenbereich mit eigenen
- * Spalten muss dieselbe Reihenfolge haben. Zeigt der Index ins Leere, wird die Zelle übersprungen.
- *
- * @param spalten - Spalten der Tabelle bzw. des Seitenbereichs.
- * @param zelle - Sonderzeilen-Zelle mit `spaltenIndex`.
- * @returns Die referenzierte Spalte, `undefined` wenn der Index ins Leere zeigt.
- */
-export function spalteFuerZelle(spalten: Spalte[], zelle: SonderZeileZelle): Spalte | undefined {
-  return spalten[zelle.spaltenIndex];
 }
 
 /**

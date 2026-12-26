@@ -192,7 +192,14 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
                           name,
                           zeile,
                           index,
-                          v ? { ...zelle, spaltenIndex: index, art: v as SonderZeileArt } : undefined,
+                          v
+                            ? {
+                                ...zelle,
+                                spaltenIndex: index,
+                                ...(spalte.id && { spaltenId: spalte.id }),
+                                art: v as SonderZeileArt,
+                              }
+                            : undefined,
                         );
                       }}
                     >

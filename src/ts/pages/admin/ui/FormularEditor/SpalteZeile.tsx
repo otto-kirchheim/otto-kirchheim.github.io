@@ -268,3 +268,45 @@ export function SpalteZeile({
     </KlappZeile>
   );
 }
+
+/**
+ * Auswahl der Tabellenspalten, die einer Seite mit eigenen Spalten fehlen. Die Kopie behält die ID der
+ * Tabellenspalte -- nur so erscheinen deren Sonderzeilen (Summen) auf dieser Seite; „+ Spalte“ legt eine
+ * eigene, nicht verknüpfte Spalte an.
+ *
+ * @param props - Spalten der Tabelle, Spalten der Seite und `onUebernehmen` für die Kopie.
+ */
+export function SpalteUebernehmen({
+  tabellenSpalten,
+  seitenSpalten,
+  onUebernehmen,
+}: {
+  tabellenSpalten: Spalte[];
+  seitenSpalten: Spalte[];
+  onUebernehmen: (spalte: Spalte) => void;
+}) {
+  const fehlende = tabellenSpalten.filter(t => t.id && !seitenSpalten.some(s => s.id === t.id));
+  if (fehlende.length === 0) return null;
+  return (
+    <div className="luft-unten-2xs">
+      <DbAuswahl
+        beschriftung="Spalte aus der Tabelle übernehmen"
+        dicht
+        title="Nur übernommene Spalten zeigen die Sonderzeilen der Tabelle auf dieser Seite"
+        value=""
+        onChange={e => {
+          const spalte = fehlende.find(f => f.id === e.target.value);
+          e.target.value = '';
+          if (spalte) onUebernehmen(structuredClone(spalte));
+        }}
+      >
+        <option value="">— Spalte aus der Tabelle übernehmen —</option>
+        {fehlende.map(spalte => (
+          <option key={spalte.id} value={spalte.id}>
+            {spalte.label ?? (spalte.key || '(ohne Feld)')}
+          </option>
+        ))}
+      </DbAuswahl>
+    </div>
+  );
+}

@@ -2,6 +2,16 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (283)
+
+### fix (Formular-Editor: Summen folgen ihrer Spalte)
+
+- Sonderzeilen verweisen jetzt über eine feste Spalten-ID statt über die Position. Eine Seite mit eigenen Spalten darf
+  sie anders anordnen; fehlt die Spalte dort, bleibt die Zelle leer statt unter einer fremden Spalte zu stehen.
+- Der Editor vergibt die IDs selbst (auch für alte Vorlagen, nach bisheriger Position).
+- Neu auf Seiten mit eigenen Spalten: „Spalte aus der Tabelle übernehmen“. Nur übernommene Spalten zeigen Summen;
+  „+ Spalte“ legt eine eigene, nicht verknüpfte an.
+
 ## 2026-12-26 (282)
 
 ### fix (Formular-Editor)

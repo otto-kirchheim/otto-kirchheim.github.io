@@ -1,3 +1,4 @@
+import { spalteFuerZelle } from '@otto-kirchheim/nebengeld-shared';
 import type { Spalte, SeitenDef, TabellenBereich, TabellenDef, Zeile } from '@otto-kirchheim/nebengeld-shared';
 import { Gruppe } from '@/shared/ui/gruppe/Gruppe';
 import { berechneteEintraege } from './aggregationsHelfer';
@@ -8,7 +9,7 @@ import type { Armed, Vorschau } from './feldPanelTypen';
 import { ListenGruppen } from './ListenGruppen';
 import { SonderZeilen } from './SonderZeilen';
 import { UEBER_OPTIONEN } from './sonderZeilenOptionen';
-import { SpalteZeile } from './SpalteZeile';
+import { SpalteUebernehmen, SpalteZeile } from './SpalteZeile';
 import { WertVorschau } from './WertVorschau';
 import { sonderZeileZelleWert, zeilenFuerUeber } from '@/shared/lib/pdf/wert';
 import { DBButton, DBCheckbox, DBTooltip, DBStack } from '@db-ux/react-core-components';
@@ -409,7 +410,7 @@ export function TabellenBlock({
                     const rows = zeilenFuerUeber(effektiv, name, vorschau.kontext);
                     const vorschauText = sonderzeile.zellen
                       .map(z => {
-                        const sp = spalten[z.spaltenIndex];
+                        const sp = spalteFuerZelle(spalten, z);
                         return sp ? sonderZeileZelleWert(z, sp, name, rows, vorschau.daten, vorschau.kontext) : '';
                       })
                       .filter(Boolean)
@@ -509,6 +510,13 @@ export function TabellenBlock({
               if (!eigene && armed?.bereich === 'spalte' && armed.tabelle === name) onArm(null);
               setzeBereich({ spalten: eigene ? structuredClone(spalten) : undefined });
             }}
+          />
+        )}
+        {eigeneSpalten && (
+          <SpalteUebernehmen
+            tabellenSpalten={tabelle.spalten}
+            seitenSpalten={spalten}
+            onUebernehmen={spalte => setzeSpalten([...spalten, spalte])}
           />
         )}
         {spalten.map((spalte, index) => (

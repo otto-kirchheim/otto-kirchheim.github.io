@@ -127,6 +127,8 @@ const sonderZeileArtSchema = z.enum(['kopf', 'summe', 'bereinigt', 'summeGeld'])
  */
 const sonderZeileZelleSchema = z.object({
   spaltenIndex: z.number().int().nonnegative(),
+  /** `Spalte.id`; hat Vorrang vor `spaltenIndex`. */
+  spaltenId: z.string().optional(),
   art: sonderZeileArtSchema,
   format: formatSchema.optional(),
   // Ohne Angabe gelten jeweils die Werte der referenzierten Spalte.
@@ -171,6 +173,7 @@ const feldSchema = z.object({
 });
 
 const spalteSchema = z.object({
+  id: z.string().optional(),
   key: z.string(),
   x: z.number(),
   x2: z.number().optional(),
