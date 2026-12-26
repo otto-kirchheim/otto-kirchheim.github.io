@@ -11,6 +11,8 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
 - Ueber Silvester wird der Januar des Folgejahres nur zur Pruefung geladen. Fehlt er und "Zeitraum anlegen" ist aktiv,
   wird er direkt auf dem Server angelegt (nicht im Bestand des alten Jahres).
 - "Zeitraum anlegen" verlaengert einen am Monatswechsel endenden Zeitraum nicht mehr in den Folgemonat.
+- Eine Luecke zwischen Zeitraeumen ueber den Monatswechsel wird an der Monatsgrenze geschlossen, nicht verschmolzen.
+- Ein zweiter Submit waehrend des Speicherns wird in beiden Einsatz-Dialogen ignoriert.
 - Auf der Grenze zweier Zeitraeume zaehlt der Beginn zum folgenden, das Ende zum vorherigen (wie im Backend).
 
 ## 2026-12-26 (269)

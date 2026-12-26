@@ -76,8 +76,7 @@ function reloadBzTable(tableBZ: CustomHTMLTableElement<IDatenBZ>, monat: number)
  * @param tableBZ - BZ-Tabellenelement.
  * @param tableBE - BE-Tabellenelement (Verweise auf einen entfernten BZ werden umgehängt).
  * @param monat - Monat (1-12) des Einsatzes.
- * @param monthBzs - BZ-Zeilen dieses Monats.
- * @param otherMonths - BZ-Zeilen aller anderen Monate.
+ * @param savedData - Alle BZ-Zeilen aus dem Storage (die Lücke kann über den Monatswechsel gehen).
  * @returns `needsBeFlush`: `true`, wenn BE-Zeilen auf einen gelöschten BZ verwiesen haben und deshalb ebenfalls gespeichert werden müssen.
  */
 function handleGap(
@@ -85,8 +84,7 @@ function handleGap(
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
   tableBE: CustomHTMLTableElement<IDatenBE>,
   monat: number,
-  monthBzs: IDatenBZ[],
-  otherMonths: IDatenBZ[],
+  savedData: IDatenBZ[],
 ): { needsBeFlush: boolean } {
   const resolution = resolveGap(coverage.startBz, coverage.endBz);
   let needsBeFlush = false;
@@ -94,10 +92,10 @@ function handleGap(
   if (resolution.kind === 'merge') {
     const { mergedBz, deletedBz } = resolution;
     const deletedId = deletedBz._id;
-    Storage.set('dataBZ', [
-      ...otherMonths,
-      ...monthBzs.filter(bz => bz._id !== deletedId).map(bz => (bz._id === mergedBz._id ? mergedBz : bz)),
-    ]);
+    Storage.set(
+      'dataBZ',
+      savedData.filter(bz => bz._id !== deletedId).map(bz => (bz._id === mergedBz._id ? mergedBz : bz)),
+    );
     if (deletedId) {
       Storage.set(
         'dataBE',
@@ -130,14 +128,14 @@ function handleGap(
     if (mergedRow) mergedRow._state = 'modified';
   } else {
     const { updatedStartBz, updatedEndBz } = resolution;
-    Storage.set('dataBZ', [
-      ...otherMonths,
-      ...monthBzs.map(bz => {
+    Storage.set(
+      'dataBZ',
+      savedData.map(bz => {
         if (bz._id === updatedStartBz._id) return updatedStartBz;
         if (bz._id === updatedEndBz._id) return updatedEndBz;
         return bz;
       }),
-    ]);
+    );
     reloadBzTable(tableBZ, monat);
     for (const id of [updatedStartBz._id, updatedEndBz._id]) {
       const row = tableBZ.instance.rows.findById(id);
@@ -332,7 +330,7 @@ export default async function submitBereitschaftsEinsatz(
         );
       }
 
-      if (lokal.kind === 'gap') ({ needsBeFlush } = handleGap(lokal, tableBZ, tableBE, monat, monthBzs, otherMonths));
+      if (lokal.kind === 'gap') ({ needsBeFlush } = handleGap(lokal, tableBZ, tableBE, monat, savedData));
       else if (lokal.kind === 'partial') handlePartial(lokal, einsatzStart, lokalesEnde, tableBZ, monat, savedData);
       else if (lokal.kind === 'none') handleNone(einsatzStart, lokalesEnde, tableBZ, monat, monthBzs, otherMonths);
 

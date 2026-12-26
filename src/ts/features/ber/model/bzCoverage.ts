@@ -163,7 +163,11 @@ export function classifyBzCoverage(
  * @returns `boundary`: beide BZ werden an der ersten Wechselgrenze in der Lücke aneinandergelegt; ohne Grenze `merge`: `startBz` wird bis `endBz.Ende` verlängert und `endBz` entfällt.
  */
 export function resolveGap(startBz: IDatenBZ, endBz: IDatenBZ): GapResolution {
-  const boundary = findFirstBoundaryInRange(dayjs(String(startBz.Ende)), dayjs(String(endBz.Beginn)));
+  const von = dayjs(String(startBz.Ende));
+  const bis = dayjs(String(endBz.Beginn));
+  // Über den Monatswechsel wird nie verschmolzen, auch wenn er genau auf einem Rand der Lücke liegt.
+  const ersterMonatsBeginn = von.isSame(von.startOf('month')) ? von : von.startOf('month').add(1, 'month');
+  const boundary = ersterMonatsBeginn.isSameOrBefore(bis) ? ersterMonatsBeginn : findFirstBoundaryInRange(von, bis);
   if (boundary)
     return {
       kind: 'boundary',

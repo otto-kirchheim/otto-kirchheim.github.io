@@ -203,6 +203,8 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
    * @returns Async-Handler: validiert, schreibt den Einsatz in Zeile bzw. Tabelle, schließt das Modal und speichert.
    */
   function onSubmit(): (event: SubmitEvent<HTMLFormElement>) => void {
+    // Die Zeitraum-Prüfung kann auf den Server warten; ein zweiter Submit legte den Einsatz doppelt an.
+    let absendenLaeuft = false;
     return async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
       if (!form.checkValidity()) return;
       event.preventDefault();
@@ -228,7 +230,9 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
       const einsatzEndRaw = dayjs(`${einsatzDate}T${values.Ende}`);
       const einsatzEnd = einsatzEndRaw.isAfter(einsatzStart) ? einsatzEndRaw : einsatzEndRaw.add(1, 'day');
 
+      if (absendenLaeuft) return;
       let coverage: BzCoverage;
+      absendenLaeuft = true;
       try {
         coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
         coverage = await ensureCompleteBzSynced(coverage, einsatzStart, einsatzEnd);
@@ -241,6 +245,9 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
           fixed: true,
         });
         return;
+      } finally {
+        // Ab hier läuft alles synchron bis zum Schließen.
+        absendenLaeuft = false;
       }
 
       if (coverage.kind !== 'complete') {

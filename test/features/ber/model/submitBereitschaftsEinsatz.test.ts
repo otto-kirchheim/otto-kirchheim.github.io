@@ -687,4 +687,25 @@ describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
     expect(addMock).not.toHaveBeenCalled();
     expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
   });
+
+  it.each([
+    ['23:30–00:30', '2026-04-30T23:30', '2026-05-01T00:30'],
+    ['23:30–00:00', '2026-04-30T23:30', '2026-05-01T00:00'],
+    ['00:00–00:30', '2026-05-01T00:00', '2026-05-01T00:30'],
+  ])('schließt eine Lücke %s am Monatswechsel, ohne zu verschmelzen', async (_name, endeApril, beginnMai) => {
+    const april = createBZ(iso('2026-04-30T07:00'), iso(endeApril), 'apr');
+    const mai = createBZ(iso(beginnMai), iso('2026-05-01T08:00'), 'mai');
+    storageStore.set('dataBZ', [april, mai]);
+    getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
+
+    const { result, addMock } = await speichern({ ...silvester, Datum: '2026-04-30', berZeit: true });
+
+    const grenze = iso('2026-05-01T00:00');
+    expect(storageStore.get('dataBZ')).toEqual([
+      { ...april, Ende: grenze },
+      { ...mai, Beginn: grenze },
+    ]);
+    expect(result).toBe(true);
+    expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['apr', 'mai'] }));
+  });
 });

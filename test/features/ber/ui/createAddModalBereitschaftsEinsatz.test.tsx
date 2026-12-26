@@ -154,6 +154,27 @@ describe('createAddModalBereitschaftsEinsatz', () => {
     expect(hideMock).toHaveBeenCalledTimes(1);
   });
 
+  it('ignoriert einen zweiten Submit, solange der erste noch läuft', async () => {
+    makeColumnTable('tableBE', []);
+    makeColumnTable('tableBZ', []);
+    setupShowModalMock(true);
+    let fertig!: (success: boolean) => void;
+    submitBereitschaftsEinsatzMock.mockReturnValue(new Promise<boolean>(resolve => (fertig = resolve)));
+    // Weiter auseinander als die Doppelklick-Sperre von MyFormModal.
+    let jetzt = 1_000_000;
+    const uhr = vi.spyOn(Date, 'now').mockImplementation(() => (jetzt += 5_000));
+
+    createAddModalBereitschaftsEinsatz();
+    const submit = getSubmit();
+    const erster = submit({ preventDefault: vi.fn() } as unknown as Event);
+    await submit({ preventDefault: vi.fn() } as unknown as Event);
+    fertig(true);
+    await erster;
+    uhr.mockRestore();
+
+    expect(submitBereitschaftsEinsatzMock).toHaveBeenCalledTimes(1);
+  });
+
   it('lässt das Modal offen, wenn submitBereitschaftsEinsatz false liefert', async () => {
     makeColumnTable('tableBE', []);
     makeColumnTable('tableBZ', []);

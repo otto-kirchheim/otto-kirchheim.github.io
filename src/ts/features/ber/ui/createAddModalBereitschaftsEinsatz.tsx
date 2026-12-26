@@ -142,13 +142,21 @@ export default function createAddModalBereitschaftsEinsatz(): void {
    * @returns Async-Handler: prüft die Browser-Validierung und speichert per `submitBereitschaftsEinsatz`; das Modal schließt nur bei Erfolg.
    */
   function onSubmit(): (event: SubmitEvent<HTMLFormElement>) => void {
+    // Über Silvester läuft das Speichern über den Server; ein zweiter Submit legte dort Zeilen doppelt an.
+    let absendenLaeuft = false;
     return async (event: SubmitEvent<HTMLFormElement>): Promise<void> => {
       if (!(form instanceof HTMLFormElement)) return;
       if (form?.checkValidity && !form.checkValidity()) return;
       event.preventDefault();
-      const success = await submitBereitschaftsEinsatz(modal, tableBE!, tableBZ!);
+      if (absendenLaeuft) return;
+      absendenLaeuft = true;
+      try {
+        const success = await submitBereitschaftsEinsatz(modal, tableBE!, tableBZ!);
 
-      if (success) schliesseModal();
+        if (success) schliesseModal();
+      } finally {
+        absendenLaeuft = false;
+      }
     };
   }
 }
