@@ -4,7 +4,7 @@ import { Rechnung } from './aggregationUndRechnung';
 import { AnkreuzBedingung } from './bedingungEditor';
 import { istBooleanFeld, katalogZeilenFelder, type FormularCode, type KatalogEintrag } from './datenKatalog';
 import { DatenpfadWahl } from './datenpfadUndFormeln';
-import { DarstellungsFelder, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
+import { DarstellungsFelder, FehlendOption, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
 import { istGleich } from './feldPanelHelfer';
 import type { Armed, Vorschau } from './feldPanelTypen';
 import { spalteFormatEingaben } from '@/shared/lib/pdf/formatEingaben';
@@ -195,6 +195,7 @@ export function SpalteZeile({
                 })
               }
             >
+              <FehlendOption wert={spalte.listenPlatz.gruppe} vorhanden={gruppen} />
               {gruppen.map(g => (
                 <option key={g} value={g}>
                   {g}

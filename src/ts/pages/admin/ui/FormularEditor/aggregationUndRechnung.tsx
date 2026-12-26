@@ -8,6 +8,7 @@ import type {
   ZeilenOpName,
   ZeilenOperand,
 } from '@otto-kirchheim/nebengeld-shared';
+import { FehlendOption } from './feldPanelGemeinsam';
 import { gruppiere, katalogZeilenFelder, type FormularCode, type KatalogEintrag } from './datenKatalog';
 import { DBButton, DBCheckbox, DBStack } from '@db-ux/react-core-components';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
@@ -143,6 +144,10 @@ export function AggregationEditor({
     onChange({ ...wert, tabellen: naechste.length > 0 ? naechste : undefined, feld: undefined, liste: undefined });
   }
 
+  const auswahlWert = wert.liste
+    ? `liste:${wert.liste.tabelle}:${wert.liste.gruppe}:${wert.liste.index ?? 'gesamt'}${LISTE_ART_SUFFIX[wert.liste.art ?? 'summe']}`
+    : (wert.feld ?? '');
+
   return (
     <div className="raster luft-unten-2xs abstand-1">
       <div className="sp-3">
@@ -176,11 +181,7 @@ export function AggregationEditor({
         <DbAuswahl
           beschriftung="Feld oder Liste"
           dicht
-          value={
-            wert.liste
-              ? `liste:${wert.liste.tabelle}:${wert.liste.gruppe}:${wert.liste.index ?? 'gesamt'}${LISTE_ART_SUFFIX[wert.liste.art ?? 'summe']}`
-              : (wert.feld ?? '')
-          }
+          value={auswahlWert}
           onChange={e => {
             const v = (e.target as HTMLSelectElement).value;
             if (v.startsWith('liste:')) {
@@ -192,6 +193,13 @@ export function AggregationEditor({
           }}
         >
           <option value="">(Feld wählen)</option>
+          {wert.liste && (
+            <FehlendOption
+              wert={auswahlWert}
+              vorhanden={listenOptionen.map(o => o.key)}
+              name={`${wert.liste.tabelle} · ${wert.liste.gruppe}`}
+            />
+          )}
           {gruppiere(feldOptionen).map(([gruppe, felder]) => (
             <optgroup key={gruppe} label={gruppe}>
               {felder.map(f => (
@@ -234,11 +242,11 @@ export function AggregationEditor({
         >
           Tabellen:
         </span>
-        {Object.keys(tabellen).map(name => (
+        {[...Object.keys(tabellen), ...gewaehlt.filter(name => !(name in tabellen))].map(name => (
           <DBCheckbox
             key={name}
             size="small"
-            label={name}
+            label={name in tabellen ? name : `${name} (fehlt)`}
             checked={gewaehlt.includes(name)}
             onChange={() => schalteTabelle(name)}
           />

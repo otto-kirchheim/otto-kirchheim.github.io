@@ -2,6 +2,15 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (282)
+
+### fix (Formular-Editor)
+
+- Seitenwechsel, Seite entfernen, Einstellungen uebernehmen, JSON anwenden und das Abschalten eigener Spalten heben
+  die Scharfschaltung auf; das naechste Rechteck traf sonst ein Element an gleicher Stelle.
+- Verweise auf geloeschte Tabellen oder Listengruppen (Ueberschrift, Spaltenplatz, Summe) stehen als „… (fehlt)“ in
+  der Auswahl. Bisher zeigte die Auswahl den ersten vorhandenen Eintrag, obwohl der alte gespeichert blieb.
+
 ## 2026-12-26 (281)
 
 ### fix (Formular-Editor und PDF-Bedingungen)

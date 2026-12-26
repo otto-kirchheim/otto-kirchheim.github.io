@@ -8,7 +8,7 @@ import { FeldAnkreuzBedingung } from './bedingungEditor';
 import { istBooleanFeld, katalogFelder, type FormularCode } from './datenKatalog';
 import { DatenpfadWahl, PlatzhalterPicker, ZusammengesetzteQuellen } from './datenpfadUndFormeln';
 import { openPlatzhalterHilfe } from './platzhalterHilfe';
-import { DarstellungsFelder, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
+import { DarstellungsFelder, FehlendOption, KlappZeile, ScharfButton, Zellkoordinaten } from './feldPanelGemeinsam';
 import { istGleich, naechsterFreierSchluessel } from './feldPanelHelfer';
 import type { Armed, Vorschau } from './feldPanelTypen';
 import { feldFormatEingaben } from '@/shared/lib/pdf/formatEingaben';
@@ -212,6 +212,7 @@ function FeldZeile({
                 onChange({ ...feld, listenKopf: { ...feld.listenKopf!, tabelle: tabellenName, gruppe } });
               }}
             >
+              <FehlendOption wert={feld.listenKopf.tabelle} vorhanden={mitListen.map(([name]) => name)} />
               {mitListen.map(([name]) => (
                 <option key={name} value={name}>
                   {name}
@@ -231,6 +232,10 @@ function FeldZeile({
                 })
               }
             >
+              <FehlendOption
+                wert={feld.listenKopf.gruppe}
+                vorhanden={Object.keys(tabellen[feld.listenKopf.tabelle]?.listen ?? {})}
+              />
               {Object.keys(tabellen[feld.listenKopf.tabelle]?.listen ?? {}).map(g => (
                 <option key={g} value={g}>
                   {g}

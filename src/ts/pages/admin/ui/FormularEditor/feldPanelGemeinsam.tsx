@@ -369,3 +369,14 @@ export function ListenFeld({
     />
   );
 }
+
+/**
+ * Gespeicherter Verweis, den es nicht mehr gibt, als eigener Eintrag: ohne ihn zeigte die Auswahl stumm den ersten
+ * vorhandenen, und dessen erneute Wahl änderte nichts.
+ *
+ * @param props - `wert` der gespeicherte Verweis, `vorhanden` die wählbaren Werte, `name` optional die Anzeige.
+ */
+export function FehlendOption({ wert, vorhanden, name }: { wert: string; vorhanden: string[]; name?: string }) {
+  if (!wert || vorhanden.includes(wert)) return null;
+  return <option value={wert}>{name ?? wert} (fehlt)</option>;
+}

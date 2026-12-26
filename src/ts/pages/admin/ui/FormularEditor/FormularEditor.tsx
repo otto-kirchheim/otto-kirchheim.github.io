@@ -471,6 +471,17 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
   }
 
   /**
+   * Wechselt die gezeigte Seite. Scharf ist immer ein Element dieser Seite, deshalb endet die Scharfschaltung mit dem
+   * Wechsel -- sonst träfe das nächste Rechteck ein gleichnamiges bzw. gleich nummeriertes Element der anderen.
+   *
+   * @param index - Index der neuen Seite.
+   */
+  function wechsleSeite(index: number) {
+    if (index !== seitenIndex) setArmed(null);
+    setTab(index);
+  }
+
+  /**
    * Ersetzt eine Seite der Konfiguration.
    *
    * @param index - Index der Seite.
@@ -666,7 +677,7 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
           <menu>
             {value.seiten.map((s, i) => (
               <li className="db-navigation-item" data-active={String(i === seitenIndex)} key={i}>
-                <button type="button" onClick={() => setTab(i)}>
+                <button type="button" onClick={() => wechsleSeite(i)}>
                   Seite {i + 1}
                   {s.wiederholt ? ' ↻' : ''}
                 </button>
@@ -681,7 +692,7 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
                   // derselben Reihenfolge aufgebaut wie das Formular.
                   const letzte = value.seiten.at(-1);
                   onChange({ ...value, seiten: [...value.seiten, leereSeite((letzte?.quelle ?? -1) + 1)] });
-                  setTab(value.seiten.length);
+                  wechsleSeite(value.seiten.length);
                 }}
               >
                 + Seite
@@ -789,6 +800,7 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
                   if (!quelle) return;
                   // `quelle` (die PDF-Seite) bleibt, alles andere wird übernommen -- gemeint ist
                   // „gleiches Layout, andere Vorlagenseite", nicht „dieselbe Seite zweimal".
+                  setArmed(null);
                   setzeAktiveSeite({ ...structuredClone(quelle), quelle: aktiveSeite.quelle });
                 }}
               >
@@ -866,6 +878,8 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
                 size="small"
                 onClick={() => {
                   onChange({ ...value, seiten: value.seiten.filter((_, i) => i !== seitenIndex) });
+                  // Auch bei gleichem Index steht danach eine andere Seite da.
+                  setArmed(null);
                   setTab(Math.max(seitenIndex - 1, 0));
                 }}
               >
@@ -912,7 +926,13 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
         </div>
       )}
 
-      <KonfigJson value={value} onChange={onChange} />
+      <KonfigJson
+        value={value}
+        onChange={naechste => {
+          setArmed(null);
+          onChange(naechste);
+        }}
+      />
     </Gruppe>
   );
 }

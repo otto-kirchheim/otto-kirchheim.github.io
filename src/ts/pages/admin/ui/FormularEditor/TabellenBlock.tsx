@@ -503,11 +503,12 @@ export function TabellenBlock({
             label="eigene je Seite"
             checked={eigeneSpalten}
             title="Eigenes Spaltenraster nur für diese Seite — beim Einschalten werden die Spalten der Tabelle als Ausgangspunkt kopiert, beim Ausschalten gelten wieder die der Tabelle"
-            onChange={e =>
-              setzeBereich({
-                spalten: (e.target as HTMLInputElement).checked ? structuredClone(spalten) : undefined,
-              })
-            }
+            onChange={e => {
+              const eigene = (e.target as HTMLInputElement).checked;
+              // Zurück auf die Tabellen-Spalten kann an der scharfen Stelle eine andere Spalte stehen.
+              if (!eigene && armed?.bereich === 'spalte' && armed.tabelle === name) onArm(null);
+              setzeBereich({ spalten: eigene ? structuredClone(spalten) : undefined });
+            }}
           />
         )}
         {spalten.map((spalte, index) => (
