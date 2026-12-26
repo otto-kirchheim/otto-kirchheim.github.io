@@ -100,8 +100,9 @@ export function VorgabenBWeekRangeEditor({
    * @returns Start- und End-Slot.
    */
   const initialSlots = (): { start: number; end: number } => {
+    // „Sonntag, Folgewoche“ als Start meint den Sonntag der ersten Woche.
     const startSlotValue =
-      startHasNwoche && start.Nwoche && start.tag === 0
+      startHasNwoche && start.Nwoche && (start.tag === 0 || start.tag === 7)
         ? getSlotFromTag(start.tag, false, true)
         : getSlotFromTag(start.tag, start.Nwoche, startHasNwoche);
     return {

@@ -2,6 +2,22 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (276)
+
+### fix (Bereitschafts-Voreinstellungen: Nachtbeginn am Sonntag)
+
+- Beim Bearbeiten einer Vorgabe mit „Sonntag, Folgewoche“ als Nachtbeginn rutschte das Nacht-Ende beim Speichern auf den
+  Sonntag der zweiten Woche; der Dialog „Neue Bereitschaft“ liess sich damit nicht mehr absenden.
+- Alt gespeicherter Sonntag (0) wurde beim Bearbeiten zum Montag.
+- Tabelle und Wochenraster zeigen den Nachtbeginn am Sonntag in Woche 1.
+
+## 2026-12-26 (275)
+
+### test (Coverage, Stapel 2)
+
+- Admin: Profil-Editor, Ressourcen-Browser samt Bearbeiten-Dialog, Dashboard mit Speicherverlauf und die
+  API-Aufrufe. Produktionscode unveraendert.
+
 ## 2026-12-26 (274)
 
 ### fix (Bereitschaft mit Nacht: nur eine Nacht angelegt)

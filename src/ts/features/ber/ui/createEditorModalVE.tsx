@@ -49,6 +49,7 @@ const SLOT_LOOKUP_BY_TAG: Record<number, number> = {
   5: 4,
   6: 5,
   7: 6,
+  0: 6, // Altdaten: Sonntag wurde früher als 0 gespeichert
 };
 
 /**
@@ -115,8 +116,9 @@ const WeekdayRangeSelector: FC<WeekdayRangeSelectorProps> = ({
   initialStart,
   initialEnd,
 }: WeekdayRangeSelectorProps) => {
+  // „Sonntag, Folgewoche“ als Start meint den Sonntag der ersten Woche (siehe `resolveNachtDaten`).
   const initialStartSlot =
-    startHasNwoche && initialStart.Nwoche && initialStart.tag === 0
+    startHasNwoche && initialStart.Nwoche && (initialStart.tag === 0 || initialStart.tag === 7)
       ? getSlotFromTag(initialStart.tag, false, true)
       : getSlotFromTag(initialStart.tag, initialStart.Nwoche, startHasNwoche);
   const initialEndSlot = Math.max(getSlotFromTag(initialEnd.tag, initialEnd.Nwoche, true), initialStartSlot);

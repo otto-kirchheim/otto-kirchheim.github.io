@@ -73,6 +73,18 @@ const nachtRangeParser = (value: unknown, option: unknown = true): string => {
 };
 
 /**
+ * Nachtbeginn: „Sonntag, Folgewoche“ meint den Sonntag der ersten Woche (siehe `resolveNachtDaten`).
+ *
+ * @param value - Zellwert `{ tag, zeit, Nwoche }`.
+ * @param option - `false` trennt mit ` | ` statt Zeilenumbruch.
+ * @returns Formatierter Text.
+ */
+const nachtBeginnParser = (value: unknown, option: unknown = true): string => {
+  const v = value as { tag: number; Nwoche?: boolean };
+  return weekdayParser(v.tag === 0 || v.tag === 7 ? { ...v, Nwoche: false } : v, option);
+};
+
+/**
  * Tabelle `#tableVE` (Voreinstellungen Bereitschaft) und Anker ihrer `.instance` (Achse B, `useCustomTableState`).
  * Liegt im Modul ber, weil nur dessen Einstellungen-Abschnitt sie rendert. Die Instanz entsteht nur hier, einmalig beim Mount; `generateEingabeTabelleEinstellungenVorgabenB.ts`
  * findet sie ueber `#tableVE` und laedt nur Zeilen (`rows.load()`).
@@ -107,7 +119,7 @@ export default function VorgabenBTable() {
         name: 'beginnN',
         title: 'Nacht Von',
         longTitle: 'Nachtschicht Von',
-        parser: nachtRangeParser,
+        parser: nachtBeginnParser,
         breakpoints: 'md',
       },
       {
