@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (269)
+
+### chore (Abhaengigkeiten: sass 2)
+
+- `sass` 1.109.0 auf 2.3.0, `@vitejs/plugin-react` 6.4.0, `typescript-eslint` 8.77.0.
+- Ausgeliefertes CSS bleibt gleich; nur zwei Werte tragen jetzt Leerzeichen um `/`.
+
 ## 2026-12-25 (268)
 
 ### feat (Sync: serverseitige Aenderungen erkennen, Loesungsvorschlaege)
