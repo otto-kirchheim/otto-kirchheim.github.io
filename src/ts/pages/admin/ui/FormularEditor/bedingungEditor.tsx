@@ -202,13 +202,42 @@ export function AnkreuzBedingung({
     onChange({ ...spalte, wenn: { ...wenn, ...next } });
   }
 
+  /**
+   * Übernimmt das zu prüfende Feld samt Titel und setzt den Vergleich passend zurück.
+   *
+   * @param feld - Pfad des Felds in der Zeile.
+   * @param ohneBereich - `true` verwirft den Wertebereich; bei Ja/Nein-Feldern entfällt er immer (dort unsichtbar).
+   */
+  function waehleFeld(feld: string, ohneBereich = false) {
+    // Der Titel folgt immer dem geprüften Feld (anders als der Format-Vorschlag, der eine
+    // bewusste Wahl nie überschreibt): ein stehen gelassener alter Titel würde nach einem
+    // Feldwechsel die falsche Bedingung beschreiben. Abweichende Titel werden danach im
+    // Anzeigename-Feld eingetragen.
+    const vorschlag = feldOptionen.find(o => o.pfad === feld)?.label;
+    const jaNein = istBooleanFeld(feld);
+    onChange({
+      ...spalte,
+      label: vorschlag ?? spalte.label,
+      wenn: {
+        ...wenn,
+        feld,
+        berechnet: undefined,
+        werte: jaNein ? [true] : [],
+        bereich: jaNein || ohneBereich ? undefined : wenn.bereich,
+      },
+    });
+  }
+
   return (
     <div className="luft-unten-2xs">
       <DBStack direction="row" wrap gap="2x-small" className="volle-breite luft-unten-2xs">
         <DBButton
           type="button"
           variant={!wenn.berechnet ? 'brand' : 'outlined'}
-          onClick={() => setzeWenn({ feld: wenn.feld ?? zeilenFelder[0]?.pfad ?? '', berechnet: undefined })}
+          onClick={() => {
+            // Der Bereich der Rechnung gilt nicht für das Feld: er wäre leer bzw. auf die Rechnung bezogen.
+            if (wenn.berechnet) waehleFeld(zeilenFelder[0]?.pfad ?? '', true);
+          }}
         >
           Feld
         </DBButton>
@@ -243,19 +272,7 @@ export function AnkreuzBedingung({
           dicht
           className="luft-unten-2xs"
           value={wenn.feld ?? ''}
-          onChange={e => {
-            const feld = (e.target as HTMLSelectElement).value;
-            // Der Titel folgt immer dem geprüften Feld (anders als der Format-Vorschlag, der eine
-            // bewusste Wahl nie überschreibt): ein stehen gelassener alter Titel würde nach einem
-            // Feldwechsel die falsche Bedingung beschreiben. Abweichende Titel werden danach im
-            // Anzeigename-Feld eingetragen.
-            const vorschlag = feldOptionen.find(o => o.pfad === feld)?.label;
-            onChange({
-              ...spalte,
-              label: vorschlag ?? spalte.label,
-              wenn: { ...wenn, feld, werte: istBooleanFeld(feld) ? [true] : [] },
-            });
-          }}
+          onChange={e => waehleFeld((e.target as HTMLSelectElement).value)}
         >
           {gruppiere(feldOptionen).map(([gruppe, felder]) => (
             <optgroup key={gruppe} label={gruppe}>
@@ -306,13 +323,39 @@ export function FeldAnkreuzBedingung({
     onChange({ ...feld, wenn: { ...wenn, ...next } });
   }
 
+  /**
+   * Übernimmt das zu prüfende Feld samt Titel und setzt den Vergleich passend zurück.
+   *
+   * @param pfad - Datenpfad des Felds.
+   * @param ohneBereich - `true` verwirft den Wertebereich; bei Ja/Nein-Feldern entfällt er immer (dort unsichtbar).
+   */
+  function waehleFeld(pfad: string, ohneBereich = false) {
+    // Titel folgt dem geprüften Feld, Begründung siehe `AnkreuzBedingung`.
+    const vorschlag = feldOptionen.find(o => o.pfad === pfad)?.label;
+    const jaNein = istBooleanFeld(pfad);
+    onChange({
+      ...feld,
+      label: vorschlag ?? feld.label,
+      wenn: {
+        ...wenn,
+        feld: pfad,
+        berechnet: undefined,
+        werte: jaNein ? [true] : [],
+        bereich: jaNein || ohneBereich ? undefined : wenn.bereich,
+      },
+    });
+  }
+
   return (
     <div className="luft-unten-2xs">
       <DBStack direction="row" wrap gap="2x-small" className="volle-breite luft-unten-2xs">
         <DBButton
           type="button"
           variant={!wenn.berechnet ? 'brand' : 'outlined'}
-          onClick={() => setzeWenn({ feld: wenn.feld ?? feldOptionen[0]?.pfad ?? '', berechnet: undefined })}
+          onClick={() => {
+            // Der Bereich der Rechnung gilt nicht für das Feld: er wäre leer bzw. auf die Summe bezogen.
+            if (wenn.berechnet) waehleFeld(feldOptionen[0]?.pfad ?? '', true);
+          }}
         >
           Feld
         </DBButton>
@@ -348,16 +391,7 @@ export function FeldAnkreuzBedingung({
           dicht
           className="luft-unten-2xs"
           value={wenn.feld ?? ''}
-          onChange={e => {
-            const pfad = (e.target as HTMLSelectElement).value;
-            // Titel folgt dem geprüften Feld, Begründung siehe `AnkreuzBedingung`.
-            const vorschlag = feldOptionen.find(o => o.pfad === pfad)?.label;
-            onChange({
-              ...feld,
-              label: vorschlag ?? feld.label,
-              wenn: { ...wenn, feld: pfad, werte: istBooleanFeld(pfad) ? [true] : [] },
-            });
-          }}
+          onChange={e => waehleFeld((e.target as HTMLSelectElement).value)}
         >
           {gruppiere(feldOptionen).map(([gruppe, felder]) => (
             <optgroup key={gruppe} label={gruppe}>

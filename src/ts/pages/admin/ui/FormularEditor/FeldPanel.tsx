@@ -56,6 +56,7 @@ export function FeldPanel({
   onArm,
   vorschau,
   onSonderzeileUmbenannt,
+  onSonderzeileGeloescht,
 }: Props) {
   const [neuerName, setNeuerName] = useState('');
   const signaturAktiv = istGleich(armed, { bereich: 'signaturBild' });
@@ -180,6 +181,7 @@ export function FeldPanel({
             onArm={onArm}
             vorschau={vorschau}
             onSonderzeileUmbenannt={(alt, neu) => onSonderzeileUmbenannt(name, alt, neu)}
+            onSonderzeileGeloescht={zeile => onSonderzeileGeloescht(name, zeile)}
             onChange={next => onTabellenChange({ ...tabellen, [name]: next })}
             onDelete={() => {
               const rest = { ...tabellen };

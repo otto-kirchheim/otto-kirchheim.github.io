@@ -5,7 +5,13 @@ import { feldMitBeschriftung, klickeCheckbox, setzeWert } from '@test/reactRende
 
 import type { Feld, Spalte } from '@otto-kirchheim/nebengeld-shared';
 import { AnkreuzBedingung, FeldAnkreuzBedingung } from '@/pages/admin/ui/FormularEditor/bedingungEditor';
-import { katalogFelder, katalogZeilenFelder, werteAuswahl } from '@/pages/admin/ui/FormularEditor/datenKatalog';
+import {
+  istBooleanFeld,
+  katalogFelder,
+  katalogZeilenFelder,
+  werteAuswahl,
+} from '@/pages/admin/ui/FormularEditor/datenKatalog';
+import { trifftBedingung } from '@/shared/lib/pdf/aggregatoren';
 import { klick, knoepfe, waehle, zeige } from './editorHelfer';
 
 beforeAll(async () => {
@@ -114,6 +120,35 @@ describe('AnkreuzBedingung', () => {
     klick(knoepfe(container, 'Feld')[0]);
     expect(stand.wert.wenn?.berechnet).toBeUndefined();
     expect(stand.wert.wenn?.feld).toBe(erstesFeld);
+    expect(stand.wert.wenn?.bereich).toBeUndefined();
+    expect(stand.wert.wenn?.werte).toEqual([]);
+    expect(stand.wert.label).toBe(katalogZeilenFelder('bereitschaft', 'Daten.BE')[0].label);
+  });
+
+  it('der schon aktive Knopf „Feld“ lässt Werte und Wertebereich stehen', () => {
+    const bereich = { von: '8:00', bis: '14:00' };
+    const { container, stand } = rendere(spalte({ feld: 'PrivatKm', werte: undefined, bereich }));
+
+    klick(knoepfe(container, 'Feld')[0]);
+    expect(stand.wert).toEqual(spalte({ feld: 'PrivatKm', werte: undefined, bereich }));
+  });
+
+  it('ein Ja/Nein-Feld übernimmt keinen Wertebereich und wird angekreuzt', () => {
+    const { container, stand } = zeige(
+      spalte({ feld: 'DauerWohnung', werte: undefined, bereich: { von: '', bis: '' } }),
+      (wert, setze) => (
+        <AnkreuzBedingung
+          spalte={wert}
+          zeilenFelder={katalogZeilenFelder('ewt')}
+          andereBerechnete={[]}
+          onChange={setze}
+        />
+      ),
+    );
+
+    waehle(auswahlFeld(container), 'Wohnung8bis14');
+    expect(stand.wert.wenn?.bereich).toBeUndefined();
+    expect(trifftBedingung(stand.wert.wenn!, { Wohnung8bis14: true })).toBe(true);
   });
 });
 
@@ -156,5 +191,16 @@ describe('FeldAnkreuzBedingung', () => {
     klick(knoepfe(container, 'Feld')[0]);
     expect(stand.wert.wenn?.berechnet).toBeUndefined();
     expect(stand.wert.wenn?.feld).toBe(katalogFelder('bereitschaft')[0].pfad);
+    expect(stand.wert.wenn?.bereich).toBeUndefined();
+    expect(stand.wert.wenn?.werte).toEqual(istBooleanFeld(stand.wert.wenn!.feld!) ? [true] : []);
+    expect(stand.wert.label).toBe(katalogFelder('bereitschaft')[0].label);
+  });
+
+  it('der schon aktive Knopf „Feld“ ändert nichts', () => {
+    const { container, stand } = rendere();
+    const vorher = stand.wert;
+
+    klick(knoepfe(container, 'Feld')[0]);
+    expect(stand.wert).toBe(vorher);
   });
 });

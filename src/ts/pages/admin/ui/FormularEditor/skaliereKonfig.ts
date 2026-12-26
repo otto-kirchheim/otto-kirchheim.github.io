@@ -201,3 +201,28 @@ export function benenneSonderzeileUm(k: Konfig, tabelle: string, alt: string, ne
   }
   return kopie;
 }
+
+/**
+ * Löscht eine Sonderzeile samt ihrer Platzierungen auf JEDER Seite. Stehen gebliebene Platzierungen würde sonst eine
+ * spätere Sonderzeile gleichen Namens erben. No-op, wenn die Sonderzeile nicht existiert. Reine Funktion.
+ *
+ * @param k - Konfiguration.
+ * @param tabelle - Name der Tabelle, deren Sonderzeile gelöscht wird.
+ * @param name - Name der Sonderzeile.
+ * @returns Bereinigte Kopie; bei No-op dieselbe Instanz `k`.
+ */
+export function loescheSonderzeile(k: Konfig, tabelle: string, name: string): Konfig {
+  const inhalt = k.tabellen[tabelle]?.sonderzeilen;
+  if (!inhalt || !(name in inhalt)) return k;
+  const kopie: Konfig = structuredClone(k);
+  const t = kopie.tabellen[tabelle]!;
+  delete t.sonderzeilen![name];
+  if (Object.keys(t.sonderzeilen!).length === 0) t.sonderzeilen = undefined;
+  for (const seite of kopie.seiten) {
+    for (const bereich of seite.bereiche) {
+      if (bereich.tabelle !== tabelle || !bereich.sonderzeilen) continue;
+      bereich.sonderzeilen = bereich.sonderzeilen.filter(platz => platz.name !== name);
+    }
+  }
+  return kopie;
+}

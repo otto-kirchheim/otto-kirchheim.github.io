@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'bun:test';
-import { benenneSonderzeileUm, dreheKonfig, skaliereKonfig } from '@/pages/admin/ui/FormularEditor/skaliereKonfig';
+import {
+  benenneSonderzeileUm,
+  dreheKonfig,
+  loescheSonderzeile,
+  skaliereKonfig,
+} from '@/pages/admin/ui/FormularEditor/skaliereKonfig';
 import type { Konfig } from '@/pages/admin/ui/FormularEditor/FormularEditor';
 
 function beispielKonfig(): Konfig {
@@ -172,5 +177,46 @@ describe('benenneSonderzeileUm', () => {
     expect(benenneSonderzeileUm(k, 'haupt', 'gibtsNicht', 'Neu')).toBe(k);
     k.tabellen.haupt!.sonderzeilen!.belegt = { zellen: [] };
     expect(benenneSonderzeileUm(k, 'haupt', 'summe', 'belegt')).toBe(k);
+  });
+});
+
+describe('loescheSonderzeile', () => {
+  const mitZweiSeiten = () => {
+    const k = beispielKonfig();
+    k.tabellen.haupt!.sonderzeilen!.bleibt = { zellen: [] };
+    k.seiten.push({
+      quelle: 1,
+      felder: {},
+      bereiche: [
+        {
+          tabelle: 'haupt',
+          sonderzeilen: [
+            { name: 'summe', y: 90 },
+            { name: 'bleibt', y: 60 },
+          ],
+        },
+        { tabelle: 'andere', sonderzeilen: [{ name: 'summe', y: 30 }] },
+      ],
+    });
+    return k;
+  };
+
+  it('entfernt Inhalt und Platzierungen auf jeder Seite, nicht die anderer Tabellen', () => {
+    const k = mitZweiSeiten();
+    const vorher = structuredClone(k);
+    const neu = loescheSonderzeile(k, 'haupt', 'summe');
+
+    expect(Object.keys(neu.tabellen.haupt!.sonderzeilen!)).toEqual(['bleibt']);
+    expect(neu.seiten[0]!.bereiche[0]!.sonderzeilen).toEqual([]);
+    expect(neu.seiten[1]!.bereiche[0]!.sonderzeilen).toEqual([{ name: 'bleibt', y: 60 }]);
+    expect(neu.seiten[1]!.bereiche[1]!.sonderzeilen).toEqual([{ name: 'summe', y: 30 }]);
+    expect(k).toEqual(vorher);
+    expect(loescheSonderzeile(neu, 'haupt', 'bleibt').tabellen.haupt!.sonderzeilen).toBeUndefined();
+  });
+
+  it('ist ein No-op bei unbekannter Tabelle oder Sonderzeile', () => {
+    const k = beispielKonfig();
+    expect(loescheSonderzeile(k, 'gibtsNicht', 'summe')).toBe(k);
+    expect(loescheSonderzeile(k, 'haupt', 'gibtsNicht')).toBe(k);
   });
 });

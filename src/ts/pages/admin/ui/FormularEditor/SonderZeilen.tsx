@@ -23,6 +23,8 @@ type Props = {
   onChange: (tabelle: TabellenDef) => void;
   /** Umbenennen inkl. aller Platzierungen auf allen Seiten (siehe `feldPanelTypen.ts`). */
   onUmbenennen: (alt: string, neu: string) => void;
+  /** Löschen inkl. aller Platzierungen auf allen Seiten. */
+  onLoeschen: (name: string) => void;
 };
 
 const ARTEN: { wert: SonderZeileArt; label: string; nurListenPlatz?: boolean }[] = [
@@ -35,7 +37,7 @@ const ARTEN: { wert: SonderZeileArt; label: string; nurListenPlatz?: boolean }[]
 /**
  * Name-Eingabe mit eigenem Entwurfsstand: `tabelle.sonderzeilen` ist ein `Record`, dessen Key sich beim
  * Umbenennen ändert -- ein `onChange` direkt auf den Key würde bei JEDEM Tastendruck umbenennen und
- * (weil die Karte darüber mit diesem Namen schlüsselt) das Eingabefeld neu mounten, was Fokus und
+ * (weil die Aufrufstelle das Feld mit dem Namen schlüsselt) das Eingabefeld neu mounten, was Fokus und
  * Cursorposition verliert. Der Entwurf lebt deshalb lokal und wird erst bei `onBlur` übernommen;
  * leere, unveränderte oder vergebene Namen springen auf den bisherigen zurück.
  *
@@ -79,22 +81,20 @@ function SonderZeileName({
  * `TabellenBlock.tsx` fest, nicht diese Komponente. `vorschau` liefert dieselben Beispielwerte wie das
  * erzeugte PDF (siehe `Vorschau` in `feldPanelTypen.ts`).
  *
- * @param props - Tabelle samt Name, Vorschau, `onChange` für die geänderte Tabelle und `onUmbenennen` für das seitenübergreifende Umbenennen.
+ * @param props - Tabelle samt Name, Vorschau, `onChange` für die geänderte Tabelle, `onUmbenennen` und `onLoeschen` (beide
+ *   seitenübergreifend).
  */
-export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmbenennen }: Props) {
+export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmbenennen, onLoeschen }: Props) {
   const zeilen = Object.entries(tabelle.sonderzeilen ?? {});
 
   /**
-   * Setzt oder löscht eine Sonderzeile der Tabelle; ohne verbleibende Sonderzeilen wird `sonderzeilen` entfernt.
+   * Setzt eine Sonderzeile der Tabelle.
    *
    * @param name - Name der Sonderzeile.
-   * @param zeile - Neue Sonderzeile; `undefined` löscht sie.
+   * @param zeile - Neue Sonderzeile.
    */
-  function setzeZeile(name: string, zeile: SonderZeile | undefined): void {
-    const rest = { ...(tabelle.sonderzeilen ?? {}) };
-    if (zeile) rest[name] = zeile;
-    else delete rest[name];
-    onChange({ ...tabelle, sonderzeilen: Object.keys(rest).length > 0 ? rest : undefined });
+  function setzeZeile(name: string, zeile: SonderZeile): void {
+    onChange({ ...tabelle, sonderzeilen: { ...(tabelle.sonderzeilen ?? {}), [name]: zeile } });
   }
 
   /**
@@ -107,9 +107,9 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
     setzeZeile(name, { ueber: '$alle', zellen: [] });
   }
 
-  // Umbenennen läuft eine Ebene höher (`onUmbenennen`): dabei wandert nicht nur der Key in
-  // `tabelle.sonderzeilen`, sondern auch jede Platzierung (`TabellenBereich.sonderzeilen[].name`) auf JEDER
-  // Seite -- sonst zeigen die Platzierungen nach dem Umbenennen ins Leere.
+  // Umbenennen und Löschen laufen eine Ebene höher (`onUmbenennen`/`onLoeschen`): dabei ändert sich nicht nur der
+  // Key in `tabelle.sonderzeilen`, sondern auch jede Platzierung (`TabellenBereich.sonderzeilen[].name`) auf JEDER
+  // Seite -- sonst zeigen die Platzierungen ins Leere.
 
   /**
    * Ersetzt die Zelle einer Spalte innerhalb einer Sonderzeile oder entfernt sie.
@@ -142,7 +142,9 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
         return (
           <Gruppe key={zeileIndex} className="hinterlegt-1 luft-unten-2xs">
             <DBStack direction="row" gap="2x-small" alignment="center" className="luft-unten-2xs">
+              {/* Eigener Key: nach dem Löschen rückt eine andere Zeile auf diese Karte, der Entwurf muss neu starten. */}
               <SonderZeileName
+                key={name}
                 name={name}
                 vergeben={zeilen.map(([n]) => n).filter(n => n !== name)}
                 onRename={neuerName => onUmbenennen(name, neuerName)}
@@ -155,7 +157,7 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
                 size="small"
                 icon="bin"
                 noText
-                onClick={() => setzeZeile(name, undefined)}
+                onClick={() => onLoeschen(name)}
               >
                 <DBTooltip>Sonderzeile löschen</DBTooltip>
               </DBButton>
@@ -190,7 +192,7 @@ export function SonderZeilen({ tabelle, tabelleName, vorschau, onChange, onUmben
                           name,
                           zeile,
                           index,
-                          v ? { spaltenIndex: index, art: v as SonderZeileArt, format: zelle?.format } : undefined,
+                          v ? { ...zelle, spaltenIndex: index, art: v as SonderZeileArt } : undefined,
                         );
                       }}
                     >

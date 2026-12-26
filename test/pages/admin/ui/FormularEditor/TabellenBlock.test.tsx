@@ -5,6 +5,7 @@ import { felderMitBeschriftung, feldMitBeschriftung, klickeCheckbox, setzeWert }
 
 import type { SeitenDef, TabellenDef } from '@otto-kirchheim/nebengeld-shared';
 import { TabellenBlock } from '@/pages/admin/ui/FormularEditor/TabellenBlock';
+import type { Armed } from '@/pages/admin/ui/FormularEditor/feldPanelTypen';
 import { werteAuswahl, type FormularCode } from '@/pages/admin/ui/FormularEditor/datenKatalog';
 import { flushSync } from 'react-dom';
 import { klick, knoepfe, leereVorschau, waehle, zeige } from './editorHelfer';
@@ -18,7 +19,7 @@ type Stand = { tabelle: TabellenDef; seite: SeitenDef };
 const tabelle = (extra: Partial<TabellenDef> = {}) =>
   ({ quelle: 'Daten.BE', startY: 100, hoehe: 16, maxZeilen: 5, spalten: [], ...extra }) as unknown as TabellenDef;
 
-function rendere(start: Partial<Stand> = {}, formular: FormularCode = 'bereitschaft') {
+function rendere(start: Partial<Stand> = {}, formular: FormularCode = 'bereitschaft', armed: Armed | null = null) {
   const onArm = mock();
   const gerendert = zeige<Stand>(
     { tabelle: tabelle(), seite: { felder: {}, bereiche: [] } as unknown as SeitenDef, ...start },
@@ -29,13 +30,14 @@ function rendere(start: Partial<Stand> = {}, formular: FormularCode = 'bereitsch
         seite={wert.seite}
         onSeiteChange={seite => setze({ ...wert, seite })}
         formular={formular}
-        armed={null}
+        armed={armed}
         onArm={onArm}
         onChange={t => setze({ ...wert, tabelle: t })}
         onDelete={() => undefined}
         onVonSeiteEntfernen={() => undefined}
         vorschau={leereVorschau}
         onSonderzeileUmbenannt={() => undefined}
+        onSonderzeileGeloescht={() => undefined}
       />
     ),
   );
@@ -152,6 +154,29 @@ describe('TabellenBlock: Sonderzeilen platzieren und Vorlagen', () => {
     klick(knoepfe(container, 'Diese Platzierung entfernen')[0]);
     expect(bereich(stand.wert).sonderzeilen).toEqual([{ name: 'Summe', y: 40, y2: 55, ueber: '$alle' }]);
     expect(onArm).not.toHaveBeenCalled();
+  });
+
+  it('schaltet nur die gewählte Platzierung scharf und entschärft beim Entfernen', () => {
+    const platz = { name: 'Summe', y: 100, ueber: '$seite' };
+    const { container, onArm } = rendere(
+      {
+        tabelle: tabelle({ sonderzeilen: { Summe: { ueber: '$seite', zellen: [] } } } as Partial<TabellenDef>),
+        seite: { felder: {}, bereiche: [{ tabelle: 't', sonderzeilen: [platz, platz] }] } as unknown as SeitenDef,
+      },
+      'bereitschaft',
+      { bereich: 'sonderzeile', tabelle: 't', index: 0 },
+    );
+    const scharf = () =>
+      [...container.querySelectorAll('button')].filter(b => b.textContent?.includes('Band über diese Zeile'));
+
+    klick(scharf()[1]!);
+    expect(onArm).toHaveBeenLastCalledWith({ bereich: 'sonderzeile', tabelle: 't', index: 1 });
+    klick(scharf()[0]!);
+    expect(onArm).toHaveBeenLastCalledWith(null);
+
+    onArm.mockClear();
+    klick(knoepfe(container, 'Diese Platzierung entfernen')[1]);
+    expect(onArm).toHaveBeenCalledWith(null);
   });
 
   it('legt aus einer Listen-Vorlage Gruppe und Spaltenplätze in einem Zug an', () => {

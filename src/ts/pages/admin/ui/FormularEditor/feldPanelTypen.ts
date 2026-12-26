@@ -26,6 +26,8 @@ export type Props = {
    * weil nur dort alle Seiten bekannt sind.
    */
   onSonderzeileUmbenannt: (tabelle: string, alt: string, neu: string) => void;
+  /** Löscht eine Sonderzeile samt aller Platzierungen auf JEDER Seite, wie oben auf `value`-Ebene. */
+  onSonderzeileGeloescht: (tabelle: string, name: string) => void;
 };
 
 /**

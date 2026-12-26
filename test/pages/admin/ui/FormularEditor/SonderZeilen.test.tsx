@@ -24,6 +24,11 @@ const rendere = (start: TabellenDef = tabelle(), onUmbenennen = mock()) =>
       vorschau={leereVorschau}
       onChange={setze}
       onUmbenennen={onUmbenennen}
+      onLoeschen={name => {
+        const rest = { ...wert.sonderzeilen };
+        delete rest[name];
+        setze({ ...wert, sonderzeilen: Object.keys(rest).length > 0 ? rest : undefined });
+      }}
     />
   ));
 
@@ -88,6 +93,40 @@ describe('SonderZeilen', () => {
 
     waehle(art(container, 'Stunden'), '');
     expect(zellen()).toEqual([]);
+  });
+
+  it('zeigt nach dem Löschen den Namen der nachgerückten Zeile und benennt sie nicht um', () => {
+    const onUmbenennen = mock();
+    const { container, stand } = rendere(
+      tabelle({ sonderzeilen: { Kopf: { zellen: [] }, Fuss: { zellen: [] } } }),
+      onUmbenennen,
+    );
+    const name = () => feldMitBeschriftung(container, 'Name der Sonderzeile')!;
+
+    klick(knoepfe(container, 'Sonderzeile löschen')[0]);
+    expect(Object.keys(stand.wert.sonderzeilen!)).toEqual(['Fuss']);
+    expect(name().value).toBe('Fuss');
+
+    tippeUndVerlasse(name(), name().value);
+    expect(onUmbenennen).not.toHaveBeenCalled();
+  });
+
+  it('behält beim Wechsel der Zellenart die Darstellung', () => {
+    const darstellung = {
+      format: '#.##0,00',
+      size: 12,
+      align: 'rechts',
+      fett: true,
+      kursiv: true,
+      unterstrichen: true,
+      autoGroesse: true,
+    } as const;
+    const { container, stand } = rendere(
+      tabelle({ sonderzeilen: { Kopf: { zellen: [{ spaltenIndex: 0, art: 'summe', ...darstellung }] } } }),
+    );
+
+    waehle(art(container, 'Stunden'), 'kopf');
+    expect(stand.wert.sonderzeilen!.Kopf!.zellen).toEqual([{ spaltenIndex: 0, art: 'kopf', ...darstellung }]);
   });
 
   it('übernimmt neue Namen erst beim Verlassen und verwirft leere oder vergebene', () => {

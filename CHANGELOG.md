@@ -2,6 +2,18 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-26 (279)
+
+### fix (Formular-Editor)
+
+- Ankreuz-Bedingung: Nach „Berechnung“ und zurueck zu „Feld“ bleibt kein leerer Wertebereich mehr stehen, bei
+  Ja/Nein-Feldern auch nicht nach einem Feldwechsel (dort wurde sonst nie angekreuzt). Der Titel folgt dabei dem Feld.
+  Bereits gespeicherte Vorlagen werden nicht korrigiert: einmal auf „Nein“ und zurueck auf „Ja“ stellen.
+- Sonderzeile loeschen: entfernt jetzt auch ihre Platzierungen auf allen Seiten; die nachgerueckte Karte zeigt ihren
+  eigenen Namen.
+- Sonderzeile platzieren: nur die gewaehlte Platzierung ist scharf; Entfernen hebt die Scharfschaltung auf.
+- Wechsel der Zellenart behaelt Format, Groesse, Ausrichtung, Fett/Kursiv/Unterstrichen und Auto-Verkleinern.
+
 ## 2026-12-26 (278)
 
 ### test (Coverage, Stapel 3)

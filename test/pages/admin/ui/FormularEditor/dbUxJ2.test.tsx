@@ -94,6 +94,7 @@ describe('TabellenBlock (DBButton/DBCheckbox)', () => {
         onVonSeiteEntfernen={() => {}}
         vorschau={vorschau}
         onSonderzeileUmbenannt={() => {}}
+        onSonderzeileGeloescht={() => {}}
       />,
       el,
     );

@@ -15,6 +15,7 @@ import { seitenMasse } from './pdfjsLoader';
 import {
   benenneSonderzeileUm,
   dreheKonfig,
+  loescheSonderzeile,
   skaliereKonfig,
   type Drehwinkel,
   type SkalierFaktoren,
@@ -895,6 +896,11 @@ export function FormularEditor({ formular, datei, value, onChange }: Props) {
               onSonderzeileUmbenannt={(tabelle, alt, neu) => {
                 const naechste = benenneSonderzeileUm(value, tabelle, alt, neu);
                 if (naechste !== value) onChange(naechste);
+              }}
+              onSonderzeileGeloescht={(tabelle, name) => {
+                // Die Platzierungs-Indizes verschieben sich, eine scharfe Markierung träfe die falsche.
+                if (armed?.bereich === 'sonderzeile' && armed.tabelle === tabelle) setArmed(null);
+                onChange(loescheSonderzeile(value, tabelle, name));
               }}
             />
           </div>

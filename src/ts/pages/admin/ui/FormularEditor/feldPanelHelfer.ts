@@ -7,13 +7,12 @@ import type { Armed } from './feldPanelTypen';
  *
  * @param a - Aktuelle Markierung oder `null` (nichts scharf geschaltet).
  * @param b - Markierung, mit der verglichen wird.
- * @returns `true` bei gleicher Markierung; bei `a === null` immer `false`. Bei `signaturBild` und `sonderzeile` genügt
- *   gleicher Bereich (Tabelle/Index von `sonderzeile` werden nicht verglichen).
+ * @returns `true` bei gleicher Markierung; bei `a === null` immer `false`. Bei `signaturBild` genügt gleicher Bereich.
  */
 export function istGleich(a: Armed | null, b: Armed): boolean {
   if (!a || a.bereich !== b.bereich) return false;
   if (a.bereich === 'feld') return a.key === (b as { key: string }).key;
-  if (a.bereich === 'spalte')
+  if (a.bereich === 'spalte' || a.bereich === 'sonderzeile')
     return a.tabelle === (b as { tabelle: string }).tabelle && a.index === (b as { index: number }).index;
   if (a.bereich === 'tabelle' || a.bereich === 'letzteZeile') return a.tabelle === (b as { tabelle: string }).tabelle;
   return true;

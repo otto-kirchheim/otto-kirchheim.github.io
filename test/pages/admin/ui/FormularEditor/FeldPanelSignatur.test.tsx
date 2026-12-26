@@ -44,6 +44,7 @@ function rendere(seite: SeitenDef, onSeiteChange = vi.fn(), onArm = vi.fn()) {
       onArm={onArm}
       vorschau={{ daten: {} as Daten, kontext: {} as never }}
       onSonderzeileUmbenannt={() => undefined}
+      onSonderzeileGeloescht={() => undefined}
     />,
     container,
   );

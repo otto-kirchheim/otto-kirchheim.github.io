@@ -34,7 +34,7 @@ function eindeutigerSpaltenSchluessel(basis: string, spalten: Spalte[]): string 
 /**
  * Eine Datentabelle: Quelle, Filter, Platz auf DIESER Seite und ihre Spalten.
  *
- * @param props - Tabelle mit Name, aktuelle Seite, Formular, Scharfschalt-Zustand (`armed`), Vorschau und Callbacks (Ändern, Löschen, Von-Seite-Entfernen, Sonderzeile-Umbenennen).
+ * @param props - Tabelle mit Name, aktuelle Seite, Formular, Scharfschalt-Zustand (`armed`), Vorschau und Callbacks (Ändern, Löschen, Von-Seite-Entfernen, Sonderzeile-Umbenennen/-Löschen).
  */
 export function TabellenBlock({
   name,
@@ -49,6 +49,7 @@ export function TabellenBlock({
   onVonSeiteEntfernen,
   vorschau,
   onSonderzeileUmbenannt,
+  onSonderzeileGeloescht,
 }: {
   name: string;
   tabelle: TabellenDef;
@@ -62,6 +63,7 @@ export function TabellenBlock({
   onVonSeiteEntfernen: () => void;
   vorschau: Vorschau;
   onSonderzeileUmbenannt: (alt: string, neu: string) => void;
+  onSonderzeileGeloescht: (name: string) => void;
 }) {
   const zeilenFelder = katalogZeilenFelder(formular, tabelle.quelle);
   // Bereits konfigurierte berechnete UND Ankreuz-Spalten dieser Tabelle: der Renderer trägt ihren Wert (Rechen-
@@ -366,6 +368,7 @@ export function TabellenBlock({
           vorschau={vorschau}
           onChange={onChange}
           onUmbenennen={onSonderzeileUmbenannt}
+          onLoeschen={onSonderzeileGeloescht}
         />
 
         {bereich && Object.keys(tabelle.sonderzeilen ?? {}).length > 0 && (
@@ -466,7 +469,11 @@ export function TabellenBlock({
                             size="small"
                             icon="bin"
                             noText
-                            onClick={() => setzeBereich({ sonderzeilen: platzierungen.filter((_, ii) => ii !== i) })}
+                            onClick={() => {
+                              // Die Indizes dahinter rücken auf, eine scharfe Markierung träfe die falsche Platzierung.
+                              if (armed?.bereich === 'sonderzeile' && armed.tabelle === name) onArm(null);
+                              setzeBereich({ sonderzeilen: platzierungen.filter((_, ii) => ii !== i) });
+                            }}
                           >
                             <DBTooltip>Diese Platzierung entfernen</DBTooltip>
                           </DBButton>
