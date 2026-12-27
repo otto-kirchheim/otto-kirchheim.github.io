@@ -16,6 +16,9 @@ import { generateEingabeMaskeEinstellungen, registerPasskey } from './model';
 import selectYear from '@/pages/einstellungen/model/selectYear';
 import changeMonatJahr from '@/shared/model/period/changeMonatJahr';
 import logoutUser from '@/features/auth/model/logoutUser';
+import { hatUngespeichertes, sichereVorVerlassen } from '@/shared/lib/autosave/sichereVorVerlassen';
+import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
+import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
 
 type PasskeyListItem = Awaited<ReturnType<typeof authApi.getPasskeys>>[number];
 
@@ -306,6 +309,51 @@ function applyEinstellungenToRuntime(): void {
   applyAutoSaveSettings(VorgabenU?.Einstellungen);
 }
 
+/**
+ * "Auswählen": wechselt das Jahr erst, wenn keine ungespeicherten Änderungen mehr verloren gehen. Bei Abbruch zeigen
+ * die Felder wieder den geladenen Monat.
+ */
+function waehleZeitraum(): void {
+  const jahrInput = document.querySelector<HTMLInputElement>('#Jahr');
+  const jahr = Number(jahrInput?.value);
+  const jahreswechsel = Boolean(jahrInput) && Storage.check('Jahr') && !Storage.compare<number>('Jahr', jahr);
+  if (!jahreswechsel || !navigator.onLine || !hatUngespeichertes()) {
+    selectYear();
+    return;
+  }
+
+  setLoading('btnAuswaehlen');
+  void sichereVorVerlassen('wechseln').then(weiter => {
+    clearLoading('btnAuswaehlen');
+    if (weiter) {
+      selectYear(undefined, jahr);
+      return;
+    }
+    if (!Storage.check('Benutzer')) return;
+    if (jahrInput) jahrInput.value = String(Storage.get<number>('Jahr', { check: true }));
+    const monat = String(Storage.get<number>('Monat', { check: true }));
+    document.querySelectorAll<HTMLInputElement>('#Monat').forEach(el => (el.value = monat));
+    changeMonatJahr();
+  });
+}
+
+/** "Abmelden": sendet vorher ungespeicherte Änderungen bzw. fragt nach, bevor sie verworfen werden. */
+function meldeAb(): void {
+  if (!hatUngespeichertes()) {
+    logoutUser({ reason: 'manual' });
+    return;
+  }
+  // Beide Kopien (Kopfzeile, Schublade) sperren: das Speichern dauert ohne Server mehrere Sekunden.
+  const sperre = (gesperrt: boolean): void =>
+    document.querySelectorAll<HTMLButtonElement>('#btnLogout').forEach(knopf => (knopf.disabled = gesperrt));
+  sperre(true);
+  void sichereVorVerlassen('abmelden')
+    .then(weiter => {
+      if (weiter) logoutUser({ reason: 'manual' });
+    })
+    .finally(() => sperre(false));
+}
+
 registerAppStartTask(async () => {
   // Delegiert statt am Element: `DBSelect`/`DBInput` setzen die `id` erst nach dem Mount, zum Startzeitpunkt findet
   // `querySelector('#Monat')` noch nichts. `#Monat` existiert zweimal (Desktop- und Mobile-Kopie im `AppHeader`).
@@ -317,7 +365,7 @@ registerAppStartTask(async () => {
   const formSelectMonatJahr = document.querySelector<HTMLFormElement>('#formSelectMonatJahr');
   formSelectMonatJahr?.addEventListener('submit', e => {
     e.preventDefault();
-    selectYear();
+    waehleZeitraum();
   });
 
   const btnPasswortAEndern = document.querySelector<HTMLButtonElement>('#btnPasswortAEndern');
@@ -339,9 +387,7 @@ registerAppStartTask(async () => {
   // `querySelectorAll`, nicht `querySelector`: `#btnLogout` existiert zweimal (Desktop-Kopfzeile und Mobil-Schublade im
   // `AppHeader`); mit `querySelector` bliebe die Mobil-Kopie ohne Handler.
   document.querySelectorAll<HTMLButtonElement>('#btnLogout').forEach(btnLogout => {
-    btnLogout.addEventListener('click', () => {
-      logoutUser({ reason: 'manual' });
-    });
+    btnLogout.addEventListener('click', meldeAb);
   });
 
   const form = document.querySelector<HTMLFormElement>('#formEinstellungen');

@@ -8,6 +8,15 @@ import { invokeHook } from '@/shared/lib/feature';
 
 let versionOutdated = false;
 
+/**
+ * Weist der Server diese App-Version ab? Dann lässt sich bis zum Neuladen nichts mehr senden.
+ *
+ * @returns `true`, sobald die Version als veraltet erkannt wurde.
+ */
+export function istVersionVeraltet(): boolean {
+  return versionOutdated;
+}
+
 interface ServerConfig {
   url: string;
   timeout: number;

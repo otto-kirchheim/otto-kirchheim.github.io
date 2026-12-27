@@ -50,6 +50,17 @@ describe('aktualisiereBerechnung', () => {
     }
   });
 
+  it('zaehlt vorgemerkte Loeschungen nicht mit, nach Rueckgaengig wieder', async () => {
+    const zeile = { Beginn: '2026-03-10T10:00:00.000Z', Ende: '2026-03-10T18:00:00.000Z', Pause: 0 } as IDatenBZ;
+    const leer = { BE: [], EWT: [], N: [], EA: [] };
+
+    const geloescht = await aktualisiereBerechnung({ ...leer, BZ: [{ ...zeile, __localState: 'deleted' }] });
+    expect(geloescht[3 as keyof IVorgabenBerechnung].B.B).toBe(0);
+
+    const zurueck = await aktualisiereBerechnung({ ...leer, BZ: [{ ...zeile, __localState: 'unchanged' }] });
+    expect(zurueck[3 as keyof IVorgabenBerechnung].B.B).toBe(480);
+  });
+
   it('calculates BZ standby minutes (Ende - Beginn + Pause)', async () => {
     const BZ: IDatenBZ[] = [
       {

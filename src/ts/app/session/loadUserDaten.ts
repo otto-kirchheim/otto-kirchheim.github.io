@@ -12,6 +12,7 @@ import {
   isAutoSaveEnabled,
   setAutoSaveEnabled,
 } from '@/shared/lib/autosave/autoSave';
+import { setKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
 import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
@@ -38,18 +39,30 @@ import { syncLoadedYearResources } from './loadUserDaten.sync';
  */
 let autoSaveVorKonflikt: boolean | null = null;
 
+/** Offene Meldung "Unterschiede erkannt"; ihre Knoepfe wirken auf den Stand, mit dem sie erzeugt wurde. */
+let konfliktHinweis: { Close: () => void } | undefined;
+
 /** Sperrt AutoSave und merkt sich den vorherigen Stand (eine bestehende Sperre bleibt unveraendert). */
 function sperreAutoSave(): void {
   autoSaveVorKonflikt ??= isAutoSaveEnabled();
   setAutoSaveEnabled(false);
+  setKonfliktOffen(true);
 }
 
 /** Stellt den AutoSave-Stand vor der Sperre wieder her (nicht pauschal `true`: der Nutzer kann AutoSave abgeschaltet haben). */
 function gibAutoSaveFrei(): void {
+  setKonfliktOffen(false);
   if (autoSaveVorKonflikt === null) return;
   const vorher = autoSaveVorKonflikt;
   autoSaveVorKonflikt = null;
   setAutoSaveEnabled(vorher);
+}
+
+/** Raeumt beim Abmelden Meldung und Sperre eines offenen Konflikts weg: beides gehoert zum abgemeldeten Benutzer. */
+export function verwerfeKonflikt(): void {
+  konfliktHinweis?.Close();
+  konfliktHinweis = undefined;
+  gibAutoSaveFrei();
 }
 
 /**
@@ -63,15 +76,6 @@ function gibAutoSaveFrei(): void {
  * @returns `false`, wenn die Serverdaten nicht geladen werden konnten (kein Abgleich erfolgt), sonst `true`.
  */
 export default async function loadUserDaten(monat: number, jahr: number): Promise<boolean> {
-  // Vorherige Überprüfung zurücksetzen wenn noch aktiv
-  const bannerMount = document.getElementById('conflictReviewBannerMount');
-  if (bannerMount?.hasChildNodes()) {
-    hideConflictReviewBanner(bannerMount);
-    buttonDisable(false);
-  }
-  // Eine noch offene Sperre eines frueheren Ladens (Dialog oder Review-Banner) endet mit dem neuen Laden.
-  gibAutoSaveFrei();
-
   let userData: LoadedYearData | undefined;
 
   try {
@@ -91,6 +95,20 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
   } finally {
     clearLoading('btnAuswaehlen');
   }
+
+  // Ein offener Konflikt eines frueheren Ladens endet erst mit neuen Daten: scheitert das Laden, bleiben Meldung,
+  // Banner und Sperre stehen. Die alte Meldung darf danach nicht mehr bedienbar sein (sie kennt z. B. das alte Jahr).
+  const bannerMount = document.getElementById('conflictReviewBannerMount');
+  if (bannerMount?.hasChildNodes()) {
+    hideConflictReviewBanner(bannerMount);
+    buttonDisable(false);
+  }
+  if (konfliktHinweis) {
+    konfliktHinweis.Close();
+    konfliktHinweis = undefined;
+    Storage.remove('dataServer');
+  }
+  gibAutoSaveFrei();
 
   console.log('Daten geladen: ', userData);
   const { datenGeld, timestamps: serverTimestamps } = userData;
@@ -150,7 +168,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     const grouped = groupUnterschiedeByResource(vorhanden);
     const message = buildUnterschiedeMessage(grouped);
 
-    createSnackBar({
+    konfliktHinweis = createSnackBar({
       message,
       status: 'info',
       dismissible: false,

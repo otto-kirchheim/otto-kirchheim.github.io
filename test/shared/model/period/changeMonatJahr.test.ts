@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
 const {
   storageCompareMock,
+  storageGetMock,
   storageSetMock,
   buttonDisableMock,
   setMonatJahrMock,
@@ -9,6 +10,7 @@ const {
   getStoredMonatJahrMock,
 } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   storageCompareMock: vi.fn(),
+  storageGetMock: vi.fn(),
   storageSetMock: vi.fn(),
   buttonDisableMock: vi.fn(),
   setMonatJahrMock: vi.fn(),
@@ -19,6 +21,7 @@ const {
 vi.mock('@/shared/lib/storage/Storage', () => ({
   default: {
     compare: storageCompareMock,
+    get: storageGetMock,
     set: storageSetMock,
   },
 }));

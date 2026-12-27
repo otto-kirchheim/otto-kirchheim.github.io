@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock } = vi.hoisted(() => ({
-  createSnackBarMock: vi.fn(),
-  setLoadingMock: vi.fn(),
-  loadUserDatenMock: vi.fn(),
-  setMonatJahrMock: vi.fn(),
-}));
+const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock, buttonDisableMock, veraltetMock } =
+  vi.hoisted(() => ({
+    buttonDisableMock: vi.fn(),
+    veraltetMock: vi.fn(),
+    createSnackBarMock: vi.fn(),
+    setLoadingMock: vi.fn(),
+    loadUserDatenMock: vi.fn(),
+    setMonatJahrMock: vi.fn(),
+  }));
 
 vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({
   createSnackBar: createSnackBarMock,
@@ -16,6 +19,9 @@ vi.mock('@/shared/ui/button-loading/setLoading', () => ({
   default: setLoadingMock,
 }));
 
+vi.mock('@/shared/ui/button-loading/buttonDisable', () => ({ default: buttonDisableMock }));
+vi.mock('@/shared/api/FetchRetry', () => ({ istVersionVeraltet: veraltetMock }));
+
 registerHook('session:load-month', loadUserDatenMock);
 
 vi.mock('@/shared/model/period/setMonatJahr', () => ({
@@ -24,6 +30,8 @@ vi.mock('@/shared/model/period/setMonatJahr', () => ({
 
 import Storage from '@/shared/lib/storage/Storage';
 import selectYear from '@/pages/einstellungen/model/selectYear';
+import changeMonatJahr from '@/shared/model/period/changeMonatJahr';
+import '@/app/features';
 
 describe('SelectYear', () => {
   let container: HTMLDivElement;
@@ -124,6 +132,93 @@ describe('SelectYear', () => {
   it('ruft loadUserDaten nicht auf wenn kein Benutzer', () => {
     selectYear(3, 2026);
     expect(loadUserDatenMock).not.toHaveBeenCalled();
+  });
+
+  describe('Jahr laden scheitert', () => {
+    const warte = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+
+    beforeEach(() => {
+      Storage.set('Benutzer', 'Max');
+      Storage.set('BenutzerRolle', 'member');
+      Storage.set('AccessToken', 'access-token');
+      Storage.set('Jahr', 2026);
+      Storage.set('Monat', 12);
+    });
+
+    it('bleibt beim geladenen Jahr und entfernt den Jahreswechsel-Merker', async () => {
+      loadUserDatenMock.mockResolvedValue(false);
+
+      selectYear(1, 2027);
+      await warte();
+
+      expect(Storage.get<number>('Jahr')).toBe(2026);
+      expect(Storage.get<number>('Monat')).toBe(12);
+      expect(Storage.get('Jahreswechsel')).toBeNull();
+      expect(setMonatJahrMock).toHaveBeenLastCalledWith(2026, 12);
+      expect(document.querySelector<HTMLInputElement>('#Jahr')?.value).toBe('2026');
+      expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'warning' }));
+    });
+
+    it('setzt die Tabellenfilter auf den alten Monat zurueck, auch nach einem Monatswechsel waehrend des Ladens', async () => {
+      const setFilter = vi.fn();
+      const tabelle = document.createElement('table');
+      tabelle.id = 'tableE';
+      (tabelle as unknown as { instance: unknown }).instance = { rows: { setFilter } };
+      container.appendChild(tabelle);
+      let fertig: (ok: boolean) => void = () => {};
+      loadUserDatenMock.mockReturnValue(new Promise<boolean>(resolve => (fertig = resolve)));
+
+      // wie im Formular: das Feld steht schon auf dem neuen Jahr
+      container.querySelector<HTMLInputElement>('#Jahr')!.value = '2027';
+      selectYear(1, 2027);
+      const monat = container.querySelector<HTMLInputElement>('#Monat')!;
+      monat.value = '5';
+      changeMonatJahr();
+      // das neue Jahr laedt noch: die Knoepfe bleiben gesperrt
+      expect(buttonDisableMock).toHaveBeenLastCalledWith(true);
+
+      fertig(false);
+      await warte();
+
+      const zeigt = setFilter.mock.lastCall?.[0] as (zeile: unknown) => boolean;
+      expect(zeigt({ Tag: '2026-12-30', Buchungstag: '2026-12-30' })).toBe(true);
+    });
+
+    it('entsperrt die Knoepfe bei veralteter App-Version nicht', async () => {
+      veraltetMock.mockReturnValue(true);
+      loadUserDatenMock.mockResolvedValue(false);
+
+      selectYear(1, 2027);
+      await warte();
+      expect(buttonDisableMock).toHaveBeenLastCalledWith(true);
+
+      changeMonatJahr();
+      expect(buttonDisableMock).toHaveBeenLastCalledWith(true);
+      veraltetMock.mockReturnValue(false);
+    });
+
+    it('laesst das neue Jahr stehen, wenn das Laden klappt', async () => {
+      loadUserDatenMock.mockResolvedValue(true);
+
+      selectYear(1, 2027);
+      await warte();
+
+      expect(Storage.get<number>('Jahr')).toBe(2027);
+      expect(createSnackBarMock).not.toHaveBeenCalled();
+    });
+
+    it('befuellt nach einer Abmeldung waehrend des Ladens nichts neu', async () => {
+      loadUserDatenMock.mockImplementation(async () => {
+        localStorage.clear();
+        return false;
+      });
+
+      selectYear(1, 2027);
+      await warte();
+
+      expect(Storage.get('Jahr')).toBeNull();
+      expect(createSnackBarMock).not.toHaveBeenCalled();
+    });
   });
 
   it('wirft Fehler wenn Monats-Input fehlt (ohne Parameter)', () => {

@@ -13,6 +13,7 @@ import type { CustomTable, CustomTableTypes, TableChanges } from '../../ui/custo
 import { getRowKey } from '../../ui/custom-table/CustomTable';
 import type { IVorgabenU, TResourceKey, TSaveStatus } from '@/types';
 import { profileApi } from '@/shared/api/apiService';
+import normalizeResourceRows from '@/shared/lib/ressource/normalizeResourceRows';
 import Storage from '../storage/Storage';
 import type { TStorageData } from '../storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
@@ -119,7 +120,10 @@ function setStatus(resource: TResourceKey, status: TSaveStatus, error?: string):
  * @param resource - Tabellen-Ressource.
  * @param table - Zugehörige Tabelle.
  */
-function updateLocalStorage(resource: Exclude<TResourceKey, 'settings'>, table: CustomTable<CustomTableTypes>): void {
+function updateLocalStorage<T extends CustomTableTypes>(
+  resource: Exclude<TResourceKey, 'settings'>,
+  table: CustomTable<T>,
+): void {
   const storageKey: TStorageData = storageKeyOf(resource);
   const mergedRows = mergeVisibleResourceRows(resource, table);
   Storage.set(storageKey, mergedRows);
@@ -293,10 +297,32 @@ export function initAutoSaveEventListener(): void {
 export function createOnChangeHandler<T extends CustomTableTypes>(
   resource: TResourceKey,
 ): (table: CustomTable<T>) => void {
-  return () => {
-    if (!autoSaveEnabled) return;
+  return table => {
+    const zurueckgeholt = resource !== 'settings' && stehtImStorageAlsGeloescht(resource, table);
+    if (zurueckgeholt) updateLocalStorage(resource, table);
+    else if (!autoSaveEnabled) return;
     publishEvent('data:changed', { resource, action: 'update' });
   };
+}
+
+/**
+ * Nach "Rückgängig" meldet die Tabelle nur `onChange`; im Storage steht die Zeile dann weiter als gelöscht.
+ *
+ * @param resource - Tabellen-Ressource.
+ * @param table - Zugehörige Tabelle.
+ * @returns `true`, wenn eine wieder aktive Zeile im Storage noch als gelöscht markiert ist.
+ */
+function stehtImStorageAlsGeloescht<T extends CustomTableTypes>(
+  resource: Exclude<TResourceKey, 'settings'>,
+  table: CustomTable<T> | undefined,
+): boolean {
+  const geloescht = new Set(
+    normalizeResourceRows<{ _id?: string; __localState?: string }>(Storage.get(storageKeyOf(resource), { default: [] }))
+      .filter(zeile => zeile.__localState === 'deleted')
+      .map(zeile => zeile._id),
+  );
+  if (!geloescht.size) return false;
+  return Boolean(table?.rows?.array.some(row => row._state !== 'deleted' && row._id && geloescht.has(row._id)));
 }
 
 /**

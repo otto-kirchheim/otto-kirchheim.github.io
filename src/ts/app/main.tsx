@@ -15,7 +15,8 @@ import { default as storageAvailable } from '@/shared/lib/storage/storageAvailab
 import { registerHook, featureLifecycleRegistry } from '@/shared/lib/feature';
 import type { FeatureContext } from '@/shared/lib/feature';
 import { validateAllSequences, markStep } from '@/shared/lib/lifecycle/initSequence';
-import loadUserDaten from '@/app/session/loadUserDaten';
+import { onEvent } from '@/shared/lib/events/appEvents';
+import loadUserDaten, { verwerfeKonflikt } from '@/app/session/loadUserDaten';
 import userLoginSuccess from '@/app/session/userLoginSuccess';
 import { openHelpModal } from '@/widgets/help-modal/openHelpModal';
 import { openOnboardingGuideOnce } from '@/features/onboarding/ui/createOnboardingGuideModal';
@@ -29,6 +30,7 @@ validateAllSequences();
 registerHook('auth:failure', () => logoutUser({ reason: 'token-expired' }));
 registerHook('auth:login-success', userLoginSuccess);
 registerHook('session:load-month', loadUserDaten);
+onEvent('user:logout', verwerfeKonflikt);
 registerHook('help:open', openHelpModal);
 registerHook('onboarding:open-once', openOnboardingGuideOnce);
 registerHook('network:reconnect', changeMonatJahr);

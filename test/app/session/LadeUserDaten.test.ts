@@ -105,8 +105,9 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
 }));
 
 import '@/app/features';
-import loadUserDaten from '@/app/session/loadUserDaten';
-import { showConflictReviewBanner } from '@/features/auth/ui';
+import { istKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
+import loadUserDaten, { verwerfeKonflikt } from '@/app/session/loadUserDaten';
+import { hideConflictReviewBanner, showConflictReviewBanner } from '@/features/auth/ui';
 import { isNavigationSichtbar, setNavigationSichtbar } from '@/shared/model/navigation/navigationVisibleStore';
 
 type MockRow = { _id?: string; _state: string; cells: Record<string, unknown>; CustomTable: unknown; columns: unknown };
@@ -811,7 +812,7 @@ describe('loadUserDaten', () => {
     expect(buttonDisableMock).toHaveBeenCalledWith(false);
   });
 
-  it('setzt vorhandenen conflictReviewBanner zurück bevor neue Daten geladen werden', async () => {
+  it('laesst den conflictReviewBanner stehen, wenn das neue Laden scheitert', async () => {
     const bannerMount = document.getElementById('conflictReviewBannerMount')!;
     showConflictReviewBanner(bannerMount, [{ name: 'BZ', months: [3] }], async () => {
       return;
@@ -825,8 +826,8 @@ describe('loadUserDaten', () => {
 
     await loadUserDaten(3, 2026);
 
-    // hideConflictReviewBanner hat render(null, mount) aufgerufen → Banner ist leer
-    expect(bannerMount.hasChildNodes()).toBe(false);
+    expect(bannerMount.hasChildNodes()).toBe(true);
+    hideConflictReviewBanner(bannerMount);
     expect(clearLoadingMock).toHaveBeenCalledWith('btnAuswaehlen');
   });
 
@@ -1130,6 +1131,41 @@ describe('loadUserDaten', () => {
       await action('Lokale Daten behalten').function();
 
       expect(flushResourceMock).toHaveBeenCalledWith('settings');
+    });
+
+    it('behaelt die Sperre, wenn das naechste Laden scheitert', async () => {
+      await ladeMitKonflikt();
+      setAutoSaveEnabledMock.mockClear();
+      loadAllYearDataMock.mockRejectedValue(new Error('offline'));
+
+      await loadUserDaten(3, 2026);
+
+      expect(setAutoSaveEnabledMock).not.toHaveBeenCalled();
+      expect(istKonfliktOffen()).toBe(true);
+    });
+
+    it('schliesst die alte Konflikt-Meldung, sobald neue Daten geladen sind', async () => {
+      const schliessen = vi.fn();
+      createSnackBarMock.mockReturnValue({ Close: schliessen });
+      await ladeMitKonflikt();
+      expect(schliessen).not.toHaveBeenCalled();
+
+      await loadUserDaten(3, 2026);
+
+      expect(schliessen).toHaveBeenCalled();
+      createSnackBarMock.mockReset();
+    });
+
+    it('raeumt beim Abmelden Meldung und Sperre weg', async () => {
+      const schliessen = vi.fn();
+      createSnackBarMock.mockReturnValue({ Close: schliessen });
+      await ladeMitKonflikt();
+
+      verwerfeKonflikt();
+
+      expect(schliessen).toHaveBeenCalled();
+      expect(istKonfliktOffen()).toBe(false);
+      createSnackBarMock.mockReset();
     });
 
     it('gibt AutoSave nicht frei, wenn der Nutzer es selbst ausgeschaltet hatte', async () => {

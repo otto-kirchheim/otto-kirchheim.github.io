@@ -22,6 +22,13 @@ const mocks = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoiste
   hilfe: vi.fn(),
   passwortAendern: vi.fn(),
   passwortPerPasskey: vi.fn(),
+  ungespeichert: vi.fn(),
+  sichere: vi.fn(),
+}));
+
+vi.mock('@/shared/lib/autosave/sichereVorVerlassen', () => ({
+  hatUngespeichertes: mocks.ungespeichert,
+  sichereVorVerlassen: mocks.sichere,
 }));
 
 vi.mock('@/shared/lib/lifecycle/bootstrap', () => ({
@@ -100,6 +107,81 @@ beforeEach(() => {
   mocks.webAuthn.mockReturnValue(true);
   mocks.confirm.mockResolvedValue(true);
   mocks.registerPasskey.mockResolvedValue(true);
+  mocks.ungespeichert.mockReturnValue(false);
+  mocks.sichere.mockResolvedValue(true);
+});
+
+describe('pages/einstellungen: ungespeicherte Änderungen', () => {
+  const absenden = (): void => {
+    el('formSelectMonatJahr').dispatchEvent(new Event('submit', { cancelable: true }));
+  };
+  const zeitraum = (jahr: string): void => {
+    el('formSelectMonatJahr').innerHTML =
+      `<select id="Monat"><option value="1">1</option><option value="12">12</option></select>
+      <input id="Jahr" value="${jahr}" />`;
+    Storage.set('Jahr', 2026);
+    Storage.set('Monat', 12);
+  };
+
+  it('meldet erst ab, wenn die Änderungen gesichert oder verworfen sind', async () => {
+    await starte();
+    mocks.ungespeichert.mockReturnValue(true);
+    mocks.sichere.mockResolvedValue(false);
+
+    knopf('btnLogout').click();
+    expect(knopf('btnLogout').disabled).toBe(true);
+    await warte();
+    expect(mocks.sichere).toHaveBeenCalledWith('abmelden');
+    expect(mocks.logout).not.toHaveBeenCalled();
+    expect(knopf('btnLogout').disabled).toBe(false);
+
+    mocks.sichere.mockResolvedValue(true);
+    knopf('btnLogout').click();
+    await warte();
+    expect(mocks.logout).toHaveBeenCalledWith({ reason: 'manual' });
+  });
+
+  it('wechselt das Jahr erst nach dem Sichern', async () => {
+    await starte();
+    zeitraum('2027');
+    mocks.ungespeichert.mockReturnValue(true);
+    let fertig: (weiter: boolean) => void = () => {};
+    mocks.sichere.mockReturnValue(new Promise<boolean>(resolve => (fertig = resolve)));
+
+    absenden();
+    await warte();
+    expect(mocks.sichere).toHaveBeenCalledWith('wechseln');
+    expect(mocks.selectYear).not.toHaveBeenCalled();
+
+    fertig(true);
+    await warte();
+    expect(mocks.selectYear).toHaveBeenCalledWith(undefined, 2027);
+  });
+
+  it('stellt nach Abbruch die geladenen Felder wieder her', async () => {
+    await starte();
+    zeitraum('2027');
+    mocks.ungespeichert.mockReturnValue(true);
+    mocks.sichere.mockResolvedValue(false);
+
+    absenden();
+    await warte();
+
+    expect(mocks.selectYear).not.toHaveBeenCalled();
+    expect(el<HTMLInputElement>('Jahr').value).toBe('2026');
+    expect(el<HTMLSelectElement>('Monat').value).toBe('12');
+  });
+
+  it('fragt ohne Jahreswechsel nichts', async () => {
+    await starte();
+    zeitraum('2026');
+    mocks.ungespeichert.mockReturnValue(true);
+
+    absenden();
+
+    expect(mocks.sichere).not.toHaveBeenCalled();
+    expect(mocks.selectYear).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('pages/einstellungen: Start und Knöpfe', () => {

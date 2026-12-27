@@ -23,7 +23,10 @@ export default async function aktualisiereBerechnung(
     const quelle = daten
       ? daten[resource.key]
       : Storage.get<unknown>(resource.storageKey as TStorageData, { default: [] });
-    rows[resource.key] = normalizeResourceRows<unknown>(quelle);
+    // Vorgemerkte Löschungen zählen nicht mehr, wie im PDF und in der Zulagen-Aufschlüsselung.
+    rows[resource.key] = normalizeResourceRows<{ __localState?: string }>(quelle).filter(
+      row => row.__localState !== 'deleted',
+    );
   }
 
   const Berechnung: IVorgabenBerechnung = Storage.get<IVorgabenBerechnung>('datenBerechnung', {

@@ -382,6 +382,27 @@ describe('autoSave', () => {
     });
   });
 
+  describe('createOnChangeHandler nach Rueckgaengig', () => {
+    it.each([true, false])('zieht den Storage nach (AutoSave %p)', aktiv => {
+      Storage.set('Monat', 3);
+      Storage.set('Jahr', 2025);
+      Storage.set('dataBZ', [{ _id: 'bz-1', Beginn: '2025-03-10T10:00:00.000Z', __localState: 'deleted' }]);
+      const tableElement = document.createElement('table');
+      tableElement.id = 'tableBZ';
+      document.body.appendChild(tableElement);
+      const table = createCustomTable('tableBZ', {
+        columns: [{ name: 'Beginn', title: 'Beginn' }],
+        rows: [{ _id: 'bz-1', Beginn: '2025-03-10T10:00:00.000Z' }],
+      });
+      setAutoSaveEnabled(aktiv);
+
+      createOnChangeHandler('BZ')(table as never);
+
+      expect(Storage.get<{ __localState?: string }[]>('dataBZ', true)[0].__localState).toBe('unchanged');
+      setAutoSaveEnabled(true);
+    });
+  });
+
   // ─── flushAll ────────────────────────────────────────
 
   describe('flushAll', () => {

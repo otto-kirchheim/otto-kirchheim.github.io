@@ -2,6 +2,28 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-27 (5)
+
+### fix (Jahreswechsel und Abmelden: ungespeicherte Änderungen)
+
+- Vor dem Jahreswechsel und vor dem Abmelden werden neue und geänderte Einträge gesendet (vorher gingen sie ohne
+  Hinweis verloren). Vorgemerkte Löschungen, oder alles bei abgeschaltetem AutoSave, erst nach Rückfrage.
+- Lässt sich etwas nicht speichern (offline, Serverfehler, offener Konflikt, veraltete App-Version), entscheidet der
+  Benutzer, ob es verworfen wird.
+
+- Die Meldung „Unterschiede erkannt“ eines früheren Ladens wird beim nächsten Laden und beim Abmelden geschlossen.
+  Vorher konnte ein Klick darin nach einem Jahreswechsel Einträge des alten Jahres auf dem Server löschen.
+- Ein gescheitertes Laden hebt die Sperre eines offenen Konflikts nicht mehr auf.
+
+### fix (Jahr laden scheitert)
+
+- Die App bleibt beim bisherigen Jahr. Vorher erschienen dessen Einträge unter dem neuen Jahr.
+
+### fix (Berechnung)
+
+- Zum Löschen vorgemerkte Einträge zählen nicht mehr mit, wie im PDF.
+- Nach „Rückgängig“ zählt der Eintrag wieder mit, auch bei abgeschaltetem AutoSave.
+
 ## 2026-12-27 (4)
 
 ### fix (Bearbeiten: falsche Überschneidung bei ungespeicherten Zeilen)
