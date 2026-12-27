@@ -7,7 +7,7 @@ import syncEaDurationFromEwtRows from '../model/syncEwtToEa';
  * gemountet ist (EA deaktiviert, EWT aktiv), sonst driften verknuepfte EA-Dauern unbemerkt.
  */
 const events: FeatureParts['events'] = {
-  'ewt:persisted': ({ rows }) => syncEaDurationFromEwtRows(rows),
+  'ewt:persisted': ({ rows, verschoben }) => syncEaDurationFromEwtRows(rows, verschoben),
   'ewt:deleted': ({ ids }) => unlinkEwtRefsForDeletedIds('EA', ids),
 };
 

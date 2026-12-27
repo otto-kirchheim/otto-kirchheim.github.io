@@ -2,6 +2,27 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-27 (3)
+
+### fix (EWT: verknüpfte Einträge wandern mit dem Tag)
+
+- Wird der Tag einer EWT geändert, wandern verknüpfter Nebenbezug und Entgeltausgleich mit; eine Meldung weist darauf
+  hin. Hat der neue Tag dort schon einen Eintrag, bleibt der alte Tag und eine Warnung erscheint. Früher entstandene
+  Abweichungen bleiben unverändert.
+- Bei ausgeschaltetem Tab werden übernommene Werte vorgemerkt und erst gesendet, wenn der Tab wieder eingeschaltet ist;
+  ein Jahreswechsel davor verwirft sie.
+
+### fix (Monatsansicht: Zeile verschwand beim Monatswechsel)
+
+- Verließ eine Zeile durch Bearbeiten den angezeigten Monat (z.B. Nachtschicht am Monatsletzten), fehlte sie bis zum
+  nächsten Laden in den lokalen Daten.
+
+### fix (Admin: Monatswerte der VorgabenGeld)
+
+- „Monat“ ist eine Auswahl der freien Monate. Vorher ergab ein geleertes Feld einen zweiten, gesperrten Januar, der
+  beim Speichern die Januar-Sätze überschrieb, und 10 bis 12 ließen sich nicht tippen. Doppelte Monate werden nicht
+  gespeichert.
+
 ## 2026-12-27 (2)
 
 ### fix (Nebenbezüge: höchstens 7 Erschwerniszulagen je Monat)

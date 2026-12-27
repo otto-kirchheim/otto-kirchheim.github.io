@@ -7,7 +7,9 @@ import { type ResourceKind, isRowInMonat, resourceDef, storageKeyOf } from './re
 /**
  * Schreibt nur die aktuell sichtbaren Monatszeilen zurück in den Storage und behält
  * alle übrigen Monate des bereits geladenen Jahres unverändert bei. Der Zeilenzustand wird als
- * `__localState` bzw. bei Fehlern als `__errorMessage`/`__errorState` mitgespeichert.
+ * `__localState` bzw. bei Fehlern als `__errorMessage`/`__errorState` mitgespeichert. Eine ausgeblendete
+ * Tabellenzeile ersetzt ihren Storage-Stand, wenn sie den Monat gerade verlassen hat oder einer der beiden Stände
+ * ungesendet ist.
  *
  * @typeParam T - Zeilentyp der Ressource.
  * @param resource - Ressourcenart (bestimmt Storage-Key und Monatsermittlung).
@@ -63,7 +65,23 @@ export default function mergeVisibleResourceRows<T extends CustomTableTypes>(
   }
 
   const existingRows = normalizeResourceRows<T>(Storage.get<unknown>(storageKey, { default: [] }));
-  const preservedRows = existingRows.filter(row => !isRowInMonat(resourceMeta, row, activeMonat));
+  const idOf = (row: T): string | undefined => (row as { _id?: string })._id;
+  const offen = (row: T): boolean => {
+    const meta = row as { __localState?: string; __errorMessage?: string };
+    return meta.__errorMessage !== undefined || (meta.__localState ?? 'unchanged') !== 'unchanged';
+  };
+  const sichtbar = new Set(visibleRows.map(idOf));
+  const ausgeblendet = new Map(allRows.filter(row => !sichtbar.has(idOf(row))).map(row => [idOf(row), row]));
+
+  const preservedRows = existingRows.flatMap(row => {
+    const id = idOf(row);
+    const imMonat = isRowInMonat(resourceMeta, row, activeMonat);
+    if (!id) return imMonat ? [] : [row];
+    if (sichtbar.has(id)) return [];
+    const tabellenZeile = ausgeblendet.get(id);
+    if (tabellenZeile && (imMonat || offen(tabellenZeile) || offen(row))) return [tabellenZeile];
+    return imMonat ? [] : [row];
+  });
 
   return [...preservedRows, ...visibleRows];
 }

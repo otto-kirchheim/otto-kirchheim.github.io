@@ -7,7 +7,7 @@ import syncNebengeldTimesFromEwtRows from '../model/syncEwtToNeben';
  * (EZ deaktiviert, EWT aktiv), sonst driften verknuepfte Zeiten (EWT) unbemerkt.
  */
 const events: FeatureParts['events'] = {
-  'ewt:persisted': ({ rows }) => syncNebengeldTimesFromEwtRows(rows),
+  'ewt:persisted': ({ rows, verschoben }) => syncNebengeldTimesFromEwtRows(rows, verschoben),
   'ewt:deleted': ({ ids }) => unlinkEwtRefsForDeletedIds('N', ids),
 };
 

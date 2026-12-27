@@ -132,6 +132,21 @@ describe('persistEwtTableData', () => {
     expect(drawRowsMock).toHaveBeenCalledTimes(1);
   });
 
+  it('meldet im Event die Zeilen, deren Tag sich geaendert hat', () => {
+    const verschoben = { ...createData('2026-03-12'), _id: 'ewt-1' };
+    const gleich = { ...createData('2026-03-14'), _id: 'ewt-2' };
+    Storage.set('Monat', 3);
+    Storage.set('dataE', [{ ...verschoben, Tag: '2026-03-10', Buchungstag: '2026-03-10' }, gleich]);
+    tableToArrayMock.mockReturnValue([verschoben, gleich]);
+
+    persistEwtTableData(createTableMock([verschoben, gleich]));
+
+    expect(publishDataChangedMock).toHaveBeenCalledWith(
+      'ewt:persisted',
+      expect.objectContaining({ verschoben: ['ewt-1'] }),
+    );
+  });
+
   it('entfernt EWT bei Soft-Delete noch nicht lokal (Undo-sicher)', () => {
     const deletedId = 'ewt-delete-1';
     const keptId = 'ewt-keep-1';
