@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { breakingCommitsSeitLetztemRelease, hatInhalt, heute, stempele, unveroeffentlicht } from './changelog';
 
 const args = process.argv.slice(2);
 const bumpType = (args.find(arg => !arg.startsWith('--')) ?? 'patch').toLowerCase();
@@ -20,7 +21,7 @@ if (remoteFlagIndex >= 0 && !remote) {
 
 if (!validBumpTypes.has(bumpType)) {
   console.error(
-    'Usage: bun ./scripts/release.ts <patch|minor|major> [--dry-run] [--preflight] [--commit] [--push] [--remote <name>]',
+    'Usage: bun ./scripts/release.ts <patch|minor|major> [--dry-run] [--preflight] [--commit] [--push] [--remote <name>] [--trotzdem]',
   );
   process.exit(1);
 }
@@ -74,6 +75,33 @@ if (shouldCommit && branch !== RELEASE_BRANCH) {
   process.exit(1);
 }
 
+/**
+ * Changelog-Vorbedingungen (auch im Preflight, damit sie vor dem Gate auffallen): `## Unveroeffentlicht` hat Inhalt, und
+ * Breaking Changes (`!` im Betreff, `BREAKING CHANGE` im Body) seit dem letzten Release erzwingen `minor`/`major`.
+ */
+const changelogPfad = new URL('../CHANGELOG.md', import.meta.url);
+const changelogText = readFileSync(changelogPfad, 'utf8');
+
+if (!hatInhalt(changelogText)) {
+  console.error(
+    'CHANGELOG.md: Abschnitt "Unveröffentlicht" ist leer -- Änderungen werden beim Commit dort eingetragen.',
+  );
+  if (!dryRun) process.exit(1);
+}
+
+if (bumpType === 'patch' && !args.includes('--trotzdem') && process.env.RELEASE_TROTZDEM !== '1') {
+  const breaking = breakingCommitsSeitLetztemRelease();
+  if (breaking.length > 0) {
+    console.error('Breaking Changes seit dem letzten Release, aber Bump "patch":');
+    for (const betreff of breaking) console.error(`  - ${betreff}`);
+    console.error(
+      'Mit "minor" releasen (Neuladen/Datenformat), ggf. MIN_FRONTEND_VERSION im Backend anheben (RELEASE.md, Schritt 5),',
+    );
+    console.error('oder bewusst mit --trotzdem fortfahren.');
+    process.exit(1);
+  }
+}
+
 if (preflight) {
   console.log(`Release-Vorbedingungen ok (Branch '${branch}').`);
   process.exit(0);
@@ -104,11 +132,14 @@ const nextVersion = `${major}.${minor}.${patch}`;
 const releaseCommitMessage = `chore(release): bump version to ${nextVersion}`;
 
 if (!dryRun) {
+  const gestempelt = stempele(changelogText, nextVersion, heute()); // wirft vor dem Schreiben, nichts bleibt halb fertig
   pkg.version = nextVersion;
   writeFileSync(packageJsonPath, `${JSON.stringify(pkg, null, 2)}\n`);
+  writeFileSync(changelogPfad, gestempelt);
 }
 
 console.log(`${dryRun ? 'Preview' : 'Version bumped'} (${bumpType}): ${currentVersion} -> ${nextVersion}`);
+console.log(`\nCHANGELOG ${nextVersion}:\n${unveroeffentlicht(changelogText) || '(leer)'}\n`);
 
 if (!shouldCommit) {
   process.exit(0);
@@ -122,7 +153,7 @@ if (dryRun) {
   process.exit(0);
 }
 
-runGit(['add', 'package.json']);
+runGit(['add', 'package.json', 'CHANGELOG.md']);
 runGitOhneHooks(['commit', '-m', releaseCommitMessage]);
 console.log(`Release commit created: ${releaseCommitMessage}`);
 

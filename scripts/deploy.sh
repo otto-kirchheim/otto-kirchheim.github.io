@@ -147,6 +147,13 @@ if [[ "$VERSION_NEU" == "$VERSION_PROD" ]]; then
   exit 1
 fi
 
+# Der Release-Commit muss den Changelog gestempelt haben: `## ${VERSION_NEU} (<Datum>)` (scripts/changelog.ts).
+if ! bun scripts/changelog.ts has "${VERSION_NEU}"; then
+  echo "❌ CHANGELOG.md hat keinen Abschnitt '## ${VERSION_NEU} (…)'. Nach ${TARGET_BRANCH} nur per Release:" >&2
+  echo "   bun run release:deploy:patch | release:deploy:minor | release:deploy:major" >&2
+  exit 1
+fi
+
 # shared (@otto-kirchheim/nebengeld-shared) haengt als Git-Branch-Dependency an #dev.
 # Vor dem Merge nach main den aktuellen shared-Commit in bun.lock einfrieren, damit
 # der Pages-Build reproduzierbar gegen exakt diesen Stand baut.

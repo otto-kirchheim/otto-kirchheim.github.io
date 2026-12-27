@@ -1,0 +1,34 @@
+# Prueft nur, aendert nichts: Conventional-Commit-Betreff; bei feat/fix ein Body und der Changelog im Commit.
+# Merge-, Revert- und Fixup-Commits sind ausgenommen, Release-Commits laufen mit HUSKY=0. Umgehen: `git commit --no-verify`.
+nachricht="$1"
+betreff="$(head -n 1 "$nachricht")"
+
+case "$betreff" in
+  "Merge "* | "Revert "* | "fixup! "* | "squash! "* | "amend! "*) exit 0 ;;
+esac
+
+fehler() {
+  echo "commit-msg: $1" >&2
+  echo "  Betreff:   typ(bereich)!: Kurzfassung   (typ: feat fix chore docs test refactor build ci perf style revert)" >&2
+  echo "  Body:      bei feat/fix Pflicht -- Einzelheiten und Grund; Format-Bruch mit '!' oder 'BREAKING CHANGE:'" >&2
+  echo "  Changelog: bei feat/fix gehoert der Eintrag in 'Unveroeffentlicht' (CHANGELOG.md) in denselben Commit;" >&2
+  echo "             ist keiner noetig: Zeile 'Changelog: keine' in den Body." >&2
+  exit 1
+}
+
+if ! printf '%s\n' "$betreff" | grep -Eq '^(feat|fix|chore|docs|test|refactor|build|ci|perf|style|revert)(\([^)]+\))?!?: .+'; then
+  fehler "Betreff passt nicht zu 'typ(bereich): Text': $betreff"
+fi
+
+typ="$(printf '%s\n' "$betreff" | sed -E 's/^([a-z]+).*/\1/')"
+case "$typ" in
+  feat | fix)
+    # Body = nicht leere Zeilen nach dem Betreff, ohne Git-Kommentare und ohne die Zeile 'Changelog: keine'.
+    body="$(tail -n +2 "$nachricht" | grep -v '^#' | grep -v '^Changelog: keine' | grep -v '^[[:space:]]*$' || true)"
+    [ -z "$body" ] && fehler "bei '$typ' fehlt der Body (Einzelheiten und Grund)."
+    if ! grep -q '^Changelog: keine' "$nachricht"; then
+      git diff --cached --name-only | grep -qx 'CHANGELOG.md' \
+        || fehler "bei '$typ' fehlt CHANGELOG.md im Commit (Eintrag unter 'Unveroeffentlicht')."
+    fi
+    ;;
+esac

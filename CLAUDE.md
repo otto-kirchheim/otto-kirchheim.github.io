@@ -158,7 +158,7 @@ Ein globaler Bereich laedt ein Modul nie direkt, sondern ueber `featureRegistry.
 11. **`confirmDialog`** statt `window.confirm()` (aus `shared/ui/dialog/confirmDialog.ts`)
 12. **`resourceConfig.ts`** als zentrale Resource-Konfiguration (Storage-Keys, Table-IDs)
 13. **Schichtentrennung:** `app` → `pages` → `widgets` → `features` → `shared`, nie umgekehrt; Gegenrichtung nur über `invokeHook` (ESLint-`error`)
-14. **Changelog pflegen:** Bei Frontend-Aenderungen `frontend/CHANGELOG.md` im selben Arbeitsgang aktualisieren.
+14. **Changelog pflegen:** Beim Commit den Punkt unter `## Unveroeffentlicht` in `frontend/CHANGELOG.md` eintragen bzw. anpassen (Skill `changelog-commit`, Regeln in `../CLAUDE.md` Regel 7); der `commit-msg`-Hook verlangt ihn bei `feat`/`fix`.
 
 ---
 
