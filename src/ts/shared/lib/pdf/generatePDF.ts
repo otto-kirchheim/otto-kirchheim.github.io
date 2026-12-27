@@ -14,8 +14,8 @@ import { signaturDialog } from './signaturDialog';
 
 /**
  * Erzeugt das PDF eines Formulars aus den Tabellendaten des aktuellen Monats und laedt es herunter.
- * Bricht ohne Button oder offline still ab; Fehler erscheinen als Snackbar, Button-Sperre und
- * Ladeanzeige werden am Ende immer zurueckgesetzt.
+ * Bricht ohne Button still ab; offline nutzt der Export die zwischengespeicherte Vorlage (`ladeFormular.ts`). Fehler
+ * erscheinen als Snackbar, Button-Sperre und Ladeanzeige werden am Ende immer zurueckgesetzt.
  *
  * @param button - Ausloesender Button (Id fuer die Ladeanzeige); bei `null` passiert nichts.
  * @param modus - Formular-Modus eines Features (`meta.pdf.modus`): `B` Bereitschaft, `E` EWT, `N` Nebengeld, `EA` Entgeltausgleich.
@@ -23,9 +23,6 @@ import { signaturDialog } from './signaturDialog';
  */
 export default async function generatePDF(button: HTMLButtonElement | null, modus: FeaturePdfModus): Promise<void> {
   if (button === null) return;
-
-  // Kein eigener Offline-Hinweis: `setOffline.ts` zeigt solange `navigator.onLine === false` eine dauerhafte Snackbar.
-  if (!navigator.onLine) return;
 
   setLoading(button.id);
   buttonDisable(true);

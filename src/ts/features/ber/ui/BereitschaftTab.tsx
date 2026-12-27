@@ -353,10 +353,10 @@ export function BereitschaftTab() {
 
       <div>
         <DBStack direction="row" wrap justifyContent="center" gap="medium" className="knopfreihe knopfreihe-luft">
-          <DBLoadingButton type="button" variant="brand" icon="plus" id="btnESZ" data-disabler>
+          <DBLoadingButton type="button" variant="brand" icon="plus" id="btnESZ" data-disabler data-offline-ok>
             Bereitschaft
           </DBLoadingButton>
-          <DBLoadingButton type="button" variant="brand" icon="plus" id="btnESE" data-disabler>
+          <DBLoadingButton type="button" variant="brand" icon="plus" id="btnESE" data-disabler data-offline-ok>
             Einsatz
           </DBLoadingButton>
           <DBLoadingButton
@@ -366,11 +366,19 @@ export function BereitschaftTab() {
             icon="save"
             id="btnSaveB"
             data-disabler
+            data-offline-ok
             autoSaveResources={['BZ', 'BE']}
           >
             Speichern
           </DBLoadingButton>
-          <DBLoadingButton type="button" variant="filled" icon="download" id="btnDownloadB" data-disabler>
+          <DBLoadingButton
+            type="button"
+            variant="filled"
+            icon="download"
+            id="btnDownloadB"
+            data-disabler
+            data-offline-ok
+          >
             PDF erzeugen
           </DBLoadingButton>
         </DBStack>

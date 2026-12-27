@@ -1,18 +1,22 @@
-import { beforeEach, describe, expect, it, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const { mockSetActAsUser, mockLoadUserDaten, mockGetStoredMonatJahr } = (
+const { mockSetActAsUser, mockLoadUserDaten, mockGetStoredMonatJahr, mockConfirm, mockVerwerfeKonflikt } = (
   vi as typeof vi & { hoisted: <T>(factory: () => T) => T }
 ).hoisted(() => ({
   mockSetActAsUser: vi.fn(),
   mockLoadUserDaten: vi.fn(),
   mockGetStoredMonatJahr: vi.fn(() => ({ monat: 3, jahr: 2026 })),
+  mockConfirm: vi.fn(),
+  mockVerwerfeKonflikt: vi.fn(),
 }));
 
+vi.mock('@/shared/ui/dialog/confirmDialog', () => ({ confirmDialog: mockConfirm }));
 vi.mock('@/pages/admin/api/api', () => ({
   setActAsUser: mockSetActAsUser,
 }));
 registerHook('session:load-month', mockLoadUserDaten);
+registerHook('session:discard-conflict', mockVerwerfeKonflikt);
 vi.mock('@/shared/lib/date/dateStorage', () => ({
   getStoredMonatJahr: mockGetStoredMonatJahr,
 }));
@@ -73,6 +77,7 @@ describe('actAs utilities', () => {
       await loadUserDataForAdminSelection('user-123', 'Max Mustermann');
 
       expect(mockSetActAsUser).toHaveBeenCalledWith('user-123', 'Max Mustermann');
+      expect(mockVerwerfeKonflikt).toHaveBeenCalledTimes(1);
       expect(mockLoadUserDaten).toHaveBeenCalledWith(3, 2026);
     });
 
@@ -88,6 +93,53 @@ describe('actAs utilities', () => {
       await loadUserDataForAdminSelection('user-789');
 
       expect(Storage.get('dataBZ')).toBeNull();
+    });
+  });
+
+  describe('mit offenen Aenderungen', () => {
+    /** Tabelle mit einer ungespeicherten Zeile; `load` merkt, was die Tabelle danach enthaelt. */
+    function offeneTabelle() {
+      const load = vi.fn();
+      const table = document.createElement('table') as HTMLTableElement & { instance: unknown };
+      table.id = 'tableBZ';
+      table.instance = { rows: { getChanges: () => ({ create: [{}], update: [], delete: [] }), load } };
+      document.body.appendChild(table);
+      return { load, table };
+    }
+
+    beforeEach(() => {
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      Storage.set('Benutzer', 'Admin');
+    });
+
+    afterEach(() => {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      document.body.innerHTML = '';
+    });
+
+    it('wechselt bei Abbruch nicht und laesst alles stehen', async () => {
+      const { load } = offeneTabelle();
+      Storage.set('dataBZ', [{ some: 'data' }]);
+      mockConfirm.mockResolvedValue(false);
+
+      await loadUserDataForAdminSelection('user-123');
+
+      expect(mockConfirm).toHaveBeenCalledTimes(1);
+      expect(mockSetActAsUser).not.toHaveBeenCalled();
+      expect(mockLoadUserDaten).not.toHaveBeenCalled();
+      expect(load).not.toHaveBeenCalled();
+      expect(Storage.get('dataBZ')).not.toBeNull();
+    });
+
+    it('verwirft bei Bestaetigung die Zeilen des bisherigen Benutzers vor dem Wechsel', async () => {
+      const { load } = offeneTabelle();
+      mockConfirm.mockResolvedValue(true);
+      load.mockImplementation(() => expect(mockSetActAsUser).not.toHaveBeenCalled());
+
+      await loadUserDataForAdminSelection('user-123');
+
+      expect(load).toHaveBeenCalledWith([]);
+      expect(mockSetActAsUser).toHaveBeenCalledWith('user-123', undefined);
     });
   });
 

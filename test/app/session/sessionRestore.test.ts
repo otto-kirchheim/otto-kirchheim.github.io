@@ -14,6 +14,9 @@ const {
   getStoredMonatJahrMock,
   handleAuthUrlStateMock,
   createModalLoginMock,
+  syncFeatureTabsMock,
+  changeMonatJahrMock,
+  merkeLadenOffenMock,
 } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   taskRef: { fn: null as (() => void | Promise<void>) | null },
   selectYearMock: vi.fn(),
@@ -28,6 +31,25 @@ const {
   getStoredMonatJahrMock: vi.fn(),
   handleAuthUrlStateMock: vi.fn(),
   createModalLoginMock: vi.fn(),
+  syncFeatureTabsMock: vi.fn(),
+  changeMonatJahrMock: vi.fn(),
+  merkeLadenOffenMock: vi.fn(),
+}));
+
+vi.mock('@/shared/lib/feature/syncFeatureTabs', () => ({
+  syncFeatureTabs: syncFeatureTabsMock,
+  resetFeatureTabSync: vi.fn(),
+}));
+vi.mock('@/shared/model/period/changeMonatJahr', () => ({
+  default: changeMonatJahrMock,
+  changeMonatTableData: vi.fn(),
+}));
+vi.mock('@/shared/model/period/setMonatJahr', () => ({ default: vi.fn(), setMonatsUeberschriften: vi.fn() }));
+vi.mock('@/shared/lib/autosave/abgleich', () => ({
+  merkeLadenOffen: merkeLadenOffenMock,
+  merkeAbgleichOffen: vi.fn(),
+  ladenErledigt: vi.fn(),
+  gleicheAb: vi.fn(),
 }));
 
 vi.mock('@/shared/lib/lifecycle/bootstrap', () => ({
@@ -146,5 +168,25 @@ describe('auth/index.ts — session restore', () => {
     await taskRef.fn?.();
 
     expect(selectYearMock).toHaveBeenCalledWith(4, 2026);
+  });
+
+  it('mountet offline die Tabs aus dem lokalen Stand, ohne zu laden', async () => {
+    getUserCookieMock.mockReturnValue({ userName: 'otto' });
+    storageGetMock.mockImplementation((key: string) => {
+      if (key === 'Benutzer') return 'Otto';
+      return key === 'VorgabenU' ? { Pers: {}, Einstellungen: { aktivierteTabs: ['EWT'] } } : null;
+    });
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    try {
+      await taskRef.fn?.();
+      await new Promise(resolve => setTimeout(resolve, 0));
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
+
+    expect(selectYearMock).not.toHaveBeenCalled();
+    expect(merkeLadenOffenMock).toHaveBeenCalled();
+    expect(syncFeatureTabsMock).toHaveBeenCalledWith(['EWT']);
+    expect(changeMonatJahrMock).toHaveBeenCalled();
   });
 });

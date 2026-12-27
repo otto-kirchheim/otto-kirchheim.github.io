@@ -107,6 +107,17 @@ describe('AutoSaveBadge', () => {
     expect(badgeOf(container).dataset['semantic']).toBe('warning');
   });
 
+  it.each(['idle', 'saved'] as const)('zeigt offline auch bei %s das Offline-Zeichen', async status => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    const { container } = setup(['N']);
+    mockOnAutoSaveStatus.mock.calls[0][0]('N', status);
+    await flush();
+
+    expect(iconOf(container).dataset['icon']).toBe('wifi_disabled');
+    expect(badgeOf(container).style.opacity).toBe('1');
+    expect(badgeOf(container).title).toBe('Offline – wird lokal gespeichert');
+  });
+
   it('priorisiert error vor saving fuer zwei Ressourcen (Bereitschaft BZ+BE)', async () => {
     const { container } = setup(['BZ', 'BE']);
     const listener = mockOnAutoSaveStatus.mock.calls[0][0];

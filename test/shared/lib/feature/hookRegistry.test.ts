@@ -30,7 +30,7 @@ describe('hookRegistry', () => {
   });
 
   it('invokeHook returns undefined when no handler is registered', () => {
-    const result = invokeHook('network:reconnect');
+    const result = invokeHook('app:version-outdated');
     expect(result).toBeUndefined();
   });
 
@@ -45,12 +45,12 @@ describe('hookRegistry', () => {
     const first = vi.fn();
     const second = vi.fn();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    registerHook('network:reconnect', first);
-    registerHook('network:reconnect', second);
-    invokeHook('network:reconnect');
+    registerHook('app:version-outdated', first);
+    registerHook('app:version-outdated', second);
+    invokeHook('app:version-outdated');
     expect(first).toHaveBeenCalled();
     expect(second).not.toHaveBeenCalled();
-    expect(warnSpy).toHaveBeenCalledWith("Hook 'network:reconnect' already registered, skipping duplicate");
+    expect(warnSpy).toHaveBeenCalledWith("Hook 'app:version-outdated' already registered, skipping duplicate");
     warnSpy.mockRestore();
   });
 

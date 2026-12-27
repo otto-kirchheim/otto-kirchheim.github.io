@@ -16,11 +16,12 @@ export interface HookMap {
   }) => Promise<void>;
   /** Lädt die Benutzerdaten eines Monats (`app/session/loadUserDaten`); `false`, wenn das Laden scheiterte. */
   'session:load-month': (monat: number, jahr: number) => Promise<boolean>;
+  /** Verwirft Meldung und Sperre eines offenen Konflikts (`app/session/loadUserDaten`). */
+  'session:discard-conflict': () => void;
   /** Öffnet die Hilfe zu einem Kontext (`widgets/help-modal/openHelpModal`). */
   'help:open': (key: HelpContextKey) => Promise<void>;
   /** Öffnet die Ersteinrichtung einmalig (`features/onboarding`). */
   'onboarding:open-once': () => void;
-  'network:reconnect': () => void;
   'pre-save:settings': () => IVorgabenU;
   'app:version-outdated': () => void;
 }

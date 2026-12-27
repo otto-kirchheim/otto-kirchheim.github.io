@@ -40,6 +40,9 @@ export function authHeader(): Record<string, string> {
   };
 }
 
+/** Meldung, wenn offline weder Server noch Cache die Vorlage liefern. */
+const OHNE_VORLAGE_OFFLINE = 'Offline: Für diesen Monat ist keine Vorlage gespeichert. Bitte einmal online laden.';
+
 /** Zeigt den Snackbar-Hinweis, dass eine zwischengespeicherte Vorlage bzw. Version verwendet wird. */
 function zeigeOfflineHinweis(): void {
   createSnackBar({
@@ -64,9 +67,16 @@ function zeigeOfflineHinweis(): void {
  * @param optionen - `still`: bei Cache-Fallback keinen Offline-Hinweis zeigen.
  * @returns Die Vorlagen-PDF.
  * @throws {ApiFehler} Bei HTTP-Fehler des erreichbaren Servers.
- * @throws {Error} Bei Transportfehler ohne Cache-Eintrag.
+ * @throws {Error} Bei Transportfehler oder offline ohne Cache-Eintrag.
  */
 export async function holeVorlageAlsDatei(vorlageId: string, { still = false }: LadeOptionen = {}): Promise<File> {
+  // Offline gar nicht erst beim Server anklopfen: die Serversuche wartet auf Zeitueberschreitungen.
+  if (!navigator.onLine) {
+    const gespeichert = getCachedVorlage(vorlageId);
+    if (!gespeichert) throw new Error(OHNE_VORLAGE_OFFLINE);
+    if (!still) zeigeOfflineHinweis();
+    return gespeichert;
+  }
   try {
     const serverUrl = await getServerUrl();
     const res = await fetch(`${serverUrl}/vorlagen/${vorlageId}`, { headers: authHeader() });
@@ -131,7 +141,7 @@ async function loeseVersionAuf(formular: string, stichtag: string, { still = fal
   } catch (err) {
     if (err instanceof ApiFehler) throw err;
     const cached = getCachedVersion(formular, stichtag);
-    if (!cached) throw err;
+    if (!cached) throw navigator.onLine ? err : new Error(OHNE_VORLAGE_OFFLINE, { cause: err });
     if (!still) zeigeOfflineHinweis();
     return cached;
   }

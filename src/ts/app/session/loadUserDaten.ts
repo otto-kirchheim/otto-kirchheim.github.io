@@ -10,8 +10,12 @@ import {
   flushAll,
   flushResource,
   isAutoSaveEnabled,
+  markResourcesIdle,
+  scheduleAutoSave,
   setAutoSaveEnabled,
 } from '@/shared/lib/autosave/autoSave';
+import { ladenErledigt } from '@/shared/lib/autosave/abgleich';
+import { einstellungenOffenSeit } from '@/shared/lib/storage/offeneEinstellungen';
 import { setKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
@@ -58,10 +62,21 @@ function gibAutoSaveFrei(): void {
   setAutoSaveEnabled(vorher);
 }
 
-/** Raeumt beim Abmelden Meldung und Sperre eines offenen Konflikts weg: beides gehoert zum abgemeldeten Benutzer. */
+/**
+ * Raeumt Meldung, Banner und Sperre eines offenen Konflikts weg. Ihre Knoepfe wirken auf den Stand, mit dem sie
+ * erzeugt wurden: nach Abmelden, Benutzerwechsel oder neuem Laden duerfen sie nicht mehr bedienbar sein.
+ */
 export function verwerfeKonflikt(): void {
-  konfliktHinweis?.Close();
-  konfliktHinweis = undefined;
+  const bannerMount = document.getElementById('conflictReviewBannerMount');
+  if (bannerMount?.hasChildNodes()) {
+    hideConflictReviewBanner(bannerMount);
+    buttonDisable(false);
+  }
+  if (konfliktHinweis) {
+    konfliktHinweis.Close();
+    konfliktHinweis = undefined;
+    Storage.remove('dataServer');
+  }
   gibAutoSaveFrei();
 }
 
@@ -96,19 +111,12 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     clearLoading('btnAuswaehlen');
   }
 
+  // Vor allem, was unten AutoSave anstoesst: sonst verlangt das Senden einen zweiten Abgleich.
+  ladenErledigt();
+
   // Ein offener Konflikt eines frueheren Ladens endet erst mit neuen Daten: scheitert das Laden, bleiben Meldung,
   // Banner und Sperre stehen. Die alte Meldung darf danach nicht mehr bedienbar sein (sie kennt z. B. das alte Jahr).
-  const bannerMount = document.getElementById('conflictReviewBannerMount');
-  if (bannerMount?.hasChildNodes()) {
-    hideConflictReviewBanner(bannerMount);
-    buttonDisable(false);
-  }
-  if (konfliktHinweis) {
-    konfliktHinweis.Close();
-    konfliktHinweis = undefined;
-    Storage.remove('dataServer');
-  }
-  gibAutoSaveFrei();
+  verwerfeKonflikt();
 
   console.log('Daten geladen: ', userData);
   const { datenGeld, timestamps: serverTimestamps } = userData;
@@ -145,7 +153,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
   /** Sendet den lokalen Stand; `flushAll` erfasst nur Tabellen, das Profil braucht bei Konflikt einen eigenen Aufruf. */
   const speichereLokaleDaten = async (): Promise<void> => {
     await flushAll();
-    if (dataServer.vorgabenU) await flushResource('settings');
+    if (dataServer.vorgabenU || einstellungenOffenSeit() !== null) await flushResource('settings');
   };
 
   const willkommen = document.querySelector<HTMLHeadingElement>('#Willkommen');
@@ -181,6 +189,10 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
           function: async () => {
             gibAutoSaveFrei();
             await overwriteUserDaten();
+            // Ein waehrend des Konflikts zurueckgehaltenes Speichern ist erledigt; offene Einstellungen, die der
+            // Server-Stand nicht ersetzt hat, gehen jetzt raus.
+            markResourcesIdle(['settings']);
+            if (einstellungenOffenSeit() !== null) scheduleAutoSave('settings');
             clearLoading('btnAuswaehlen');
             buttonDisable(false);
           },
@@ -264,5 +276,7 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
     timeout: 3000,
     fixed: true,
   });
+  // Offline (auch vor einem Neuladen) gespeicherte Einstellungen nachsenden; bei Konflikt entscheidet der Benutzer.
+  if (vorhanden.length === 0 && einstellungenOffenSeit() !== null) scheduleAutoSave('settings');
   return true;
 }

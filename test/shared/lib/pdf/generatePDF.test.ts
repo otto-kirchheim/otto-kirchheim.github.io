@@ -90,12 +90,12 @@ describe('generatePDF utility', () => {
     expect(mockSetLoading).not.toHaveBeenCalled();
   });
 
-  it('bricht offline ohne eigenen Snackbar ab (globale Offline-Banner reicht, siehe setOffline.ts)', async () => {
+  it('erzeugt das PDF auch offline (Vorlage aus dem Cache, siehe ladeFormular.ts)', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, writable: true, configurable: true });
     try {
       await generatePDF(button, 'B');
-      expect(createSnackBar).not.toHaveBeenCalled();
-      expect(mockSetLoading).not.toHaveBeenCalled();
+      expect(mockLadeUndErzeugePdf).toHaveBeenCalledTimes(1);
+      expect(saveAs).toHaveBeenCalledTimes(1);
     } finally {
       Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true });
     }

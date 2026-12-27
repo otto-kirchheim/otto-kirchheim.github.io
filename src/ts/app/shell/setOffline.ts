@@ -1,14 +1,17 @@
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
-import { setDisableButton } from '@/shared/ui/button-loading/buttonDisable';
-import { invokeHook } from '@/shared/lib/feature';
+import { aktualisiereButtonSperre } from '@/shared/ui/button-loading/buttonDisable';
+import { synchronisiereNachVerbinden } from '@/shared/lib/autosave/autoSave';
+import { merkeAbgleichOffen } from '@/shared/lib/autosave/abgleich';
+import Storage from '@/shared/lib/storage/Storage';
 
 /**
- * Schaltet die App in den Offline-Zustand: sperrt die Buttons und zeigt eine dauerhafte Meldung. Sobald der Browser
- * wieder online ist (einmalig), werden die Buttons freigegeben, der Hook `network:reconnect` ausgeloest und die
- * Meldung durch eine kurze Online-Meldung ersetzt.
+ * Schaltet die App in den Offline-Zustand: sperrt die Buttons, die den Server brauchen (ohne `data-offline-ok`), und
+ * zeigt eine dauerhafte Meldung. Sobald der Browser wieder online ist (einmalig), werden sie freigegeben, bei Bedarf
+ * wird mit dem Server abgeglichen und die Meldung durch eine kurze Online-Meldung ersetzt.
  */
 export default function setOffline(): void {
-  setDisableButton(true);
+  aktualisiereButtonSperre();
+  merkeAbgleichOffen();
   const offlineSnackbar = createSnackBar({
     message: 'Du bist offline',
     icon: '!',
@@ -21,8 +24,8 @@ export default function setOffline(): void {
 
   /** Einmaliger `online`-Handler: hebt den Offline-Zustand wieder auf. */
   const onlineHandler = () => {
-    setDisableButton(false);
-    invokeHook('network:reconnect');
+    aktualisiereButtonSperre();
+    if (Storage.check('Benutzer')) void synchronisiereNachVerbinden();
     offlineSnackbar.Close();
     createSnackBar({
       message: 'Du bist wieder online',

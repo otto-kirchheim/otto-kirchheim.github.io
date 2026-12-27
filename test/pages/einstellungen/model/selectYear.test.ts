@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { registerHook } from '@/shared/lib/feature';
 
-const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock, buttonDisableMock, veraltetMock } =
-  vi.hoisted(() => ({
+const { createSnackBarMock, setLoadingMock, loadUserDatenMock, setMonatJahrMock, buttonDisableMock } = vi.hoisted(
+  () => ({
     buttonDisableMock: vi.fn(),
-    veraltetMock: vi.fn(),
     createSnackBarMock: vi.fn(),
     setLoadingMock: vi.fn(),
     loadUserDatenMock: vi.fn(),
     setMonatJahrMock: vi.fn(),
-  }));
+  }),
+);
 
 vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({
   createSnackBar: createSnackBarMock,
@@ -20,7 +20,6 @@ vi.mock('@/shared/ui/button-loading/setLoading', () => ({
 }));
 
 vi.mock('@/shared/ui/button-loading/buttonDisable', () => ({ default: buttonDisableMock }));
-vi.mock('@/shared/api/FetchRetry', () => ({ istVersionVeraltet: veraltetMock }));
 
 registerHook('session:load-month', loadUserDatenMock);
 
@@ -32,6 +31,7 @@ import Storage from '@/shared/lib/storage/Storage';
 import selectYear from '@/pages/einstellungen/model/selectYear';
 import changeMonatJahr from '@/shared/model/period/changeMonatJahr';
 import '@/app/features';
+import { gleicheAb, merkeLadenOffen } from '@/shared/lib/autosave/abgleich';
 
 describe('SelectYear', () => {
   let container: HTMLDivElement;
@@ -53,6 +53,31 @@ describe('SelectYear', () => {
     container.remove();
     localStorage.clear();
     Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true });
+  });
+
+  it('wechselt waehrend eines laufenden Abgleichs erst danach', async () => {
+    let fertig: (wert: boolean) => void = () => {};
+    loadUserDatenMock.mockImplementationOnce(
+      () =>
+        new Promise<boolean>(resolve => {
+          fertig = resolve;
+        }),
+    );
+    merkeLadenOffen();
+    const abgleich = gleicheAb(
+      () => false,
+      () => {},
+    );
+    loadUserDatenMock.mockClear();
+
+    selectYear(5, 2026);
+    expect(Storage.check('Monat')).toBe(false);
+
+    fertig(true);
+    await abgleich;
+    await Promise.resolve();
+
+    expect(Storage.get<number>('Monat', true)).toBe(5);
   });
 
   it('bricht offline ohne eigenen Snackbar ab (globale Offline-Banner reicht, siehe setOffline.ts)', () => {
@@ -182,19 +207,6 @@ describe('SelectYear', () => {
 
       const zeigt = setFilter.mock.lastCall?.[0] as (zeile: unknown) => boolean;
       expect(zeigt({ Tag: '2026-12-30', Buchungstag: '2026-12-30' })).toBe(true);
-    });
-
-    it('entsperrt die Knoepfe bei veralteter App-Version nicht', async () => {
-      veraltetMock.mockReturnValue(true);
-      loadUserDatenMock.mockResolvedValue(false);
-
-      selectYear(1, 2027);
-      await warte();
-      expect(buttonDisableMock).toHaveBeenLastCalledWith(true);
-
-      changeMonatJahr();
-      expect(buttonDisableMock).toHaveBeenLastCalledWith(true);
-      veraltetMock.mockReturnValue(false);
     });
 
     it('laesst das neue Jahr stehen, wenn das Laden klappt', async () => {

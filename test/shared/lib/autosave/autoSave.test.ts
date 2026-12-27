@@ -56,6 +56,8 @@ import {
   setAutoSaveEnabled,
 } from '@/shared/lib/autosave/autoSave';
 import { clearAllHooks, registerHook } from '@/shared/lib/feature';
+import { ladenErledigt, merkeAbgleichOffen } from '@/shared/lib/autosave/abgleich';
+import { setKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { onEvent, clearAllEventListeners, publishEvent } from '@/shared/lib/events/appEvents';
 import { createClientRequestId } from '@/shared/lib/autosave/changeTracking';
 
@@ -400,6 +402,31 @@ describe('autoSave', () => {
 
       expect(Storage.get<{ __localState?: string }[]>('dataBZ', true)[0].__localState).toBe('unchanged');
       setAutoSaveEnabled(true);
+    });
+  });
+
+  describe('createOnChangeHandler offline', () => {
+    it.each([true, false])('sichert die Aenderung sofort im Storage (AutoSave %p)', aktiv => {
+      Storage.set('Monat', 3);
+      Storage.set('Jahr', 2025);
+      Storage.set('dataBZ', []);
+      const tableElement = document.createElement('table');
+      tableElement.id = 'tableBZ';
+      document.body.appendChild(tableElement);
+      const table = createCustomTable('tableBZ', {
+        columns: [{ name: 'Beginn', title: 'Beginn' }],
+        rows: [{ _id: 'bz-1', Beginn: '2025-03-10T10:00:00.000Z' }],
+      });
+      setAutoSaveEnabled(aktiv);
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      try {
+        createOnChangeHandler('BZ')(table as never);
+      } finally {
+        Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+        setAutoSaveEnabled(true);
+      }
+
+      expect(Storage.get<{ _id?: string }[]>('dataBZ', true).map(zeile => zeile._id)).toEqual(['bz-1']);
     });
   });
 
@@ -1258,6 +1285,16 @@ describe('autoSave', () => {
     });
 
     describe('Abgleich vor dem Speichern', () => {
+      beforeEach(() => {
+        ladenErledigt();
+        setKonfliktOffen(false);
+      });
+
+      afterEach(() => {
+        ladenErledigt();
+        setKonfliktOffen(false);
+      });
+
       /** Offline eingeplant, dann online: liefert den Online-Callback. */
       function offlineEingeplant() {
         const addEventSpy = vi.spyOn(window, 'addEventListener');
@@ -1322,6 +1359,106 @@ describe('autoSave', () => {
 
         expect(mockUpdateMyProfile).not.toHaveBeenCalled();
         addEventSpy.mockRestore();
+      });
+
+      it('sendet nach einem fehlgeschlagenen Abgleich auch per Timer nichts, ein spaeteres Speichern laedt zuerst', async () => {
+        const reihenfolge: string[] = [];
+        let erreichbar = false;
+        registerHook(
+          'session:load-month',
+          vi.fn(async () => {
+            reihenfolge.push('laden');
+            return erreichbar;
+          }),
+        );
+        const { addEventSpy, onlineCallback } = offlineEingeplant();
+        mockUpdateMyProfile.mockImplementation(async () => {
+          reihenfolge.push('speichern');
+          return { data: { test: true } };
+        });
+
+        await onlineCallback();
+        scheduleAutoSave('settings');
+        await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+
+        expect(reihenfolge).toEqual(['laden', 'laden']);
+        expect(getResourceStatus('settings').status).toBe('pending');
+
+        erreichbar = true;
+        await flushResource('settings');
+
+        expect(reihenfolge).toEqual(['laden', 'laden', 'laden', 'speichern']);
+        addEventSpy.mockRestore();
+      });
+
+      it('laedt nach der Entscheidung im Konflikt nicht erneut und sendet genau einmal', async () => {
+        const laden = vi.fn(async () => {
+          setKonfliktOffen(true);
+          return true;
+        });
+        registerHook('session:load-month', laden);
+        const { addEventSpy, onlineCallback } = offlineEingeplant();
+
+        await onlineCallback();
+        await vi.advanceTimersByTimeAsync(getAutoSaveDelay() + 100);
+
+        expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+        expect(addEventSpy.mock.calls.filter(call => call[0] === 'online')).toHaveLength(1);
+
+        setKonfliktOffen(false);
+        await flushResource('settings');
+
+        expect(laden).toHaveBeenCalledTimes(1);
+        expect(mockUpdateMyProfile).toHaveBeenCalledTimes(1);
+        addEventSpy.mockRestore();
+      });
+
+      it('sendet bei offenem Konflikt auch per flushResource nichts, nach der Entscheidung einmal', async () => {
+        Storage.set('VorgabenU', { test: true });
+        mockUpdateMyProfile.mockResolvedValue({ data: { test: true } });
+        setKonfliktOffen(true);
+
+        await flushResource('settings');
+
+        expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+        expect(getResourceStatus('settings').status).toBe('pending');
+
+        setKonfliktOffen(false);
+        await flushResource('settings');
+
+        expect(mockUpdateMyProfile).toHaveBeenCalledTimes(1);
+      });
+
+      it('sendet dieselbe Neuanlage nur einmal, wenn zwei Aufrufer auf den Abgleich warten', async () => {
+        Storage.set('Monat', 3);
+        Storage.set('Jahr', 2025);
+        Storage.set('dataBZ', []);
+        const changes = { create: [{ Beginn: '2025-03-10T10:00:00.000Z' }], update: [], delete: [] };
+        const tabelle = createMockTable('tableBZ', changes, [
+          { _state: 'new', cells: { Beginn: '2025-03-10T10:00:00.000Z' } },
+        ]);
+        const gespeichert = () => tabelle.mockGetChanges.mockReturnValue({ create: [], update: [], delete: [] });
+        tabelle.mockCommitChanges.mockImplementation(gespeichert);
+        tabelle.mockCommitAutoSave.mockImplementation(gespeichert);
+        mockBzBulk.mockResolvedValue({ created: [{ _id: 'neu' }], updated: [], deleted: [], errors: [] });
+
+        let geladen: (wert: boolean) => void = () => {};
+        const laden = vi.fn(
+          () =>
+            new Promise<boolean>(resolve => {
+              geladen = resolve;
+            }),
+        );
+        registerHook('session:load-month', laden);
+        merkeAbgleichOffen();
+
+        const beide = Promise.all([flushResource('BZ'), flushResource('BZ')]);
+        expect(mockBzBulk).not.toHaveBeenCalled();
+        geladen(true);
+        await beide;
+
+        expect(laden).toHaveBeenCalledTimes(1);
+        expect(mockBzBulk).toHaveBeenCalledTimes(1);
       });
 
       it('ruft das Laden nicht auf, wenn nichts offen ist', async () => {

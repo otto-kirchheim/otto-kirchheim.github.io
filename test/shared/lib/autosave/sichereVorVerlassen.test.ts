@@ -8,6 +8,7 @@ const mocks = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoiste
   onStatus: vi.fn(),
   confirm: vi.fn(),
   veraltet: vi.fn(),
+  synchronisiere: vi.fn(),
 }));
 
 vi.mock('@/shared/lib/autosave/autoSave', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
   getResourceStatus: mocks.status,
   isAutoSaveEnabled: mocks.autoSaveAn,
   onAutoSaveStatus: mocks.onStatus,
+  synchronisiereNachVerbinden: mocks.synchronisiere,
 }));
 vi.mock('@/shared/ui/dialog/confirmDialog', () => ({ confirmDialog: mocks.confirm }));
 vi.mock('@/shared/api/FetchRetry', () => ({ istVersionVeraltet: mocks.veraltet }));
@@ -56,6 +58,7 @@ beforeEach(() => {
   Storage.set('Benutzer', 'Max');
   mocks.status.mockReturnValue({ status: 'idle' });
   mocks.autoSaveAn.mockReturnValue(true);
+  mocks.synchronisiere.mockResolvedValue(true);
   mocks.flushAll.mockResolvedValue(undefined);
   mocks.flushResource.mockResolvedValue(undefined);
   mocks.confirm.mockResolvedValue(true);
@@ -65,16 +68,55 @@ beforeEach(() => {
 describe('hatUngespeichertes', () => {
   it('ist ohne Änderungen falsch', () => {
     tabelle('tableE', {});
-    expect(hatUngespeichertes()).toBe(false);
+    expect(hatUngespeichertes('abmelden')).toBe(false);
   });
 
   it('sieht Änderungen in Tabellen und ohne Tabelle im Storage', () => {
     Storage.set('dataN', [{ Tag: '01.12.2026', __localState: 'modified' }]);
-    expect(hatUngespeichertes()).toBe(true);
+    expect(hatUngespeichertes('abmelden')).toBe(true);
     localStorage.clear();
 
     tabelle('tableE', { create: [{}] });
-    expect(hatUngespeichertes()).toBe(true);
+    expect(hatUngespeichertes('abmelden')).toBe(true);
+  });
+});
+
+describe('offline gespeicherte Einstellungen', () => {
+  beforeEach(() => void Storage.set('VorgabenUOffen', 1));
+
+  it('zaehlen beim Abmelden als ungespeichert, beim Jahreswechsel nicht', () => {
+    expect(hatUngespeichertes('abmelden')).toBe(true);
+    expect(hatUngespeichertes('wechseln')).toBe(false);
+  });
+
+  it('werden vor dem Abmelden gesendet', async () => {
+    mocks.flushResource.mockImplementation(async () => void Storage.remove('VorgabenUOffen'));
+
+    expect(await sichereVorVerlassen('abmelden')).toBe(true);
+    expect(mocks.flushResource).toHaveBeenCalledWith('settings');
+    expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+
+  it('werden offline nicht gesendet und in der Rueckfrage genannt', async () => {
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    mocks.confirm.mockResolvedValue(false);
+    try {
+      expect(await sichereVorVerlassen('abmelden')).toBe(false);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
+
+    expect(mocks.flushResource).not.toHaveBeenCalled();
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.stringContaining('Einstellungen'), expect.anything());
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.stringContaining('offline'), expect.anything());
+  });
+
+  it('werden ohne gelungenen Abgleich nicht gesendet', async () => {
+    mocks.synchronisiere.mockResolvedValue(false);
+    mocks.confirm.mockResolvedValue(false);
+
+    expect(await sichereVorVerlassen('abmelden')).toBe(false);
+    expect(mocks.flushResource).not.toHaveBeenCalled();
   });
 });
 
@@ -196,5 +238,23 @@ describe('sichereVorVerlassen', () => {
 
     expect(await sichereVorVerlassen('abmelden')).toBe(false);
     expect(mocks.confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('Benutzerwechsel', () => {
+  it('nennt offline auch die nur lokal gespeicherten Einstellungen', async () => {
+    Storage.set('VorgabenUOffen', 1);
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    mocks.confirm.mockResolvedValue(false);
+    try {
+      expect(hatUngespeichertes('benutzerwechsel')).toBe(true);
+      expect(await sichereVorVerlassen('benutzerwechsel')).toBe(false);
+      expect(mocks.confirm).toHaveBeenCalledWith(
+        expect.stringContaining('Einstellungen'),
+        expect.objectContaining({ title: 'Benutzer wechseln', confirmLabel: 'Trotzdem wechseln' }),
+      );
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+    }
   });
 });

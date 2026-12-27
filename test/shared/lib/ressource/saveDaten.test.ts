@@ -14,6 +14,7 @@ const {
   mockUpdateMyProfile,
   mockSaveEinstellungen,
   mockSyncFeatureTabs,
+  mockOffline,
 } = vi.hoisted(() => ({
   mockSetLoading: vi.fn(),
   mockClearLoading: vi.fn(),
@@ -27,6 +28,13 @@ const {
   mockUpdateMyProfile: vi.fn(),
   mockSaveEinstellungen: vi.fn(),
   mockSyncFeatureTabs: vi.fn(),
+  mockOffline: {
+    synchronisiere: vi.fn(),
+    sichern: vi.fn(),
+    vormerken: vi.fn(),
+    autoSaveAn: vi.fn(),
+    loeschungen: vi.fn(),
+  },
 }));
 
 // --- Mocks ---
@@ -41,6 +49,11 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
   markResourceSaved: mockMarkResourceSaved,
   hasPendingTableChanges: mockHasPendingTableChanges,
   applyAutoSaveSettings: vi.fn(),
+  synchronisiereNachVerbinden: mockOffline.synchronisiere,
+  sichereTabellenLokal: mockOffline.sichern,
+  scheduleAutoSave: mockOffline.vormerken,
+  isAutoSaveEnabled: mockOffline.autoSaveAn,
+  hatVorgemerkteLoeschungen: mockOffline.loeschungen,
 }));
 vi.mock('@/shared/api/apiService', () => ({
   profileApi: { updateMyProfile: mockUpdateMyProfile },
@@ -50,6 +63,7 @@ vi.mock('@/shared/lib/feature/syncFeatureTabs', () => ({ syncFeatureTabs: mockSy
 import '@/app/features';
 import Storage from '@/shared/lib/storage/Storage';
 import saveDaten from '@/shared/lib/ressource/saveDaten';
+import { setKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { onEvent, clearAllEventListeners } from '@/shared/lib/events/appEvents';
 import { registerHook, clearAllHooks } from '@/shared/lib/feature';
 
@@ -74,6 +88,9 @@ describe('saveDaten', () => {
     mockGetResourceStatus.mockReturnValue({ status: 'idle', timer: null, lastSaved: null, lastError: null });
     mockHasPendingTableChanges.mockReturnValue(false);
     mockSyncFeatureTabs.mockResolvedValue(undefined);
+    mockOffline.synchronisiere.mockResolvedValue(true);
+    mockOffline.autoSaveAn.mockReturnValue(true);
+    mockOffline.loeschungen.mockReturnValue(false);
 
     // navigator.onLine standardmäßig auf true
     Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true });
@@ -84,14 +101,90 @@ describe('saveDaten', () => {
     expect(mockSetLoading).not.toHaveBeenCalled();
   });
 
-  it('bricht offline ohne eigenen Snackbar ab (globale Offline-Banner reicht, siehe setOffline.ts)', async () => {
+  /** Speichert, waehrend der Browser offline meldet. */
+  const speichereOffline = async (): Promise<void> => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+    await saveDaten(button);
+  };
+
+  it('speichert offline nur lokal und merkt die Einstellungen zum Senden vor', async () => {
+    Storage.setWithTimestamp('VorgabenU', { Pers: { Vorname: 'Alt' } }, 500);
+
+    await speichereOffline();
+
+    expect(mockOffline.sichern).toHaveBeenCalled();
+    expect(mockOffline.vormerken).toHaveBeenCalledWith('settings');
+    expect(Storage.get<number>('VorgabenUOffen')).toBe(500);
+    expect(Storage.get<typeof mockUserData>('VorgabenU')).toEqual(mockUserData);
+    expect(mockFlushAll).not.toHaveBeenCalled();
+    expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+    expect(mockCreateSnackBar).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('wird bei Verbindung gesendet') }),
+    );
+  });
+
+  it.each([
+    ['ohne AutoSave', () => mockOffline.autoSaveAn.mockReturnValue(false)],
+    ['mit vorgemerkten Loeschungen', () => mockOffline.loeschungen.mockReturnValue(true)],
+  ])('verlangt offline %s ein erneutes Speichern', async (_name, stelleEin) => {
+    stelleEin();
+
+    await speichereOffline();
+
+    expect(mockCreateSnackBar).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining('erneut speichern') }),
+    );
+  });
+
+  it('behaelt ohne Aenderung den Zeitstempel von VorgabenU', async () => {
+    Storage.setWithTimestamp('VorgabenU', mockUserData, 500);
+
+    await speichereOffline();
+
+    expect(Storage.getTimestamp('VorgabenU')).toBe(500);
+    expect(mockOffline.vormerken).not.toHaveBeenCalledWith('settings');
+  });
+
+  it('gleicht vor dem Senden ab', async () => {
+    const reihenfolge: string[] = [];
+    mockOffline.synchronisiere.mockImplementation(async () => {
+      reihenfolge.push('abgleich');
+      return true;
+    });
+    mockFlushAll.mockImplementation(async () => void reihenfolge.push('flushAll'));
+    mockUpdateMyProfile.mockImplementation(async () => {
+      reihenfolge.push('profil');
+      return { data: mockUserData };
+    });
+
+    await saveDaten(button);
+
+    expect(reihenfolge).toEqual(['abgleich', 'flushAll', 'profil']);
+  });
+
+  it('sendet bei gescheitertem Abgleich nichts und gibt die Knoepfe frei', async () => {
+    mockOffline.synchronisiere.mockResolvedValue(false);
+
+    await saveDaten(button);
+
+    expect(mockFlushAll).not.toHaveBeenCalled();
+    expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+    expect(mockButtonDisable).toHaveBeenLastCalledWith(false);
+  });
+
+  it('sendet bei offenem Konflikt nichts und laesst die Knoepfe gesperrt', async () => {
+    mockOffline.synchronisiere.mockImplementation(async () => {
+      setKonfliktOffen(true);
+      return false;
+    });
     try {
       await saveDaten(button);
-      expect(mockCreateSnackBar).not.toHaveBeenCalled();
-      expect(mockSetLoading).not.toHaveBeenCalled();
+
+      expect(mockFlushAll).not.toHaveBeenCalled();
+      expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+      expect(mockButtonDisable).toHaveBeenLastCalledWith(true);
     } finally {
-      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      setKonfliktOffen(false);
     }
   });
 

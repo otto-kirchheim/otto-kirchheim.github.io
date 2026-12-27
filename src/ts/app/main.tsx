@@ -2,7 +2,6 @@ import { pwaInfo } from 'virtual:pwa-info';
 import { registerSW } from 'virtual:pwa-register';
 
 import { saveEinstellungen } from '@/pages/einstellungen/model';
-import changeMonatJahr from '@/shared/model/period/changeMonatJahr';
 import logoutUser from '@/features/auth/model/logoutUser';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import { escapeHtml } from '@/shared/lib/autosave/errorHandling';
@@ -31,9 +30,9 @@ registerHook('auth:failure', () => logoutUser({ reason: 'token-expired' }));
 registerHook('auth:login-success', userLoginSuccess);
 registerHook('session:load-month', loadUserDaten);
 onEvent('user:logout', verwerfeKonflikt);
+registerHook('session:discard-conflict', verwerfeKonflikt);
 registerHook('help:open', openHelpModal);
 registerHook('onboarding:open-once', openOnboardingGuideOnce);
-registerHook('network:reconnect', changeMonatJahr);
 registerHook('pre-save:settings', saveEinstellungen);
 registerHook('app:version-outdated', () => setVersionOutdated(updateSW));
 
@@ -164,8 +163,9 @@ registerAppStartTask(() => {
       fixed: false,
     });
   }
+  // Listener auch beim Offline-Start: nach dem ersten Wieder-online muss das naechste Offline ankommen.
+  window.addEventListener('offline', setOffline);
   if (!navigator.onLine) setOffline();
-  else window.addEventListener('offline', setOffline);
 
   // `zeigeTabAusHash()` IMMER aufrufen (nicht nur wenn angemeldet): `tabController.ts`s Login-Gate
   // (`zeigeTab()`, geschuetzte Haupttabs -> `start`) korrigiert einen Deep-Link-/Alt-Hash (`#EWT` u.ae.)

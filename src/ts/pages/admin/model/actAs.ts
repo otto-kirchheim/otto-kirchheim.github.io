@@ -2,6 +2,10 @@ import Storage, { type TStorageData } from '@/shared/lib/storage/Storage';
 import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import { resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import { invokeHook } from '@/shared/lib/feature';
+import { laufenderAbgleich } from '@/shared/lib/autosave/abgleich';
+import { cancelAllPending } from '@/shared/lib/autosave/autoSave';
+import { hatUngespeichertes, sichereVorVerlassen } from '@/shared/lib/autosave/sichereVorVerlassen';
+import type { CustomHTMLTableElement } from '@/types';
 import { setActAsUser } from '../api/api';
 
 /**
@@ -15,13 +19,28 @@ export function clearLoadedUserResourceCache(): void {
   Storage.remove('dataServer');
 }
 
+/** Verwirft Timer und Tabellenzeilen des bisherigen Benutzers: nichts davon darf unter dem neuen gesendet werden. */
+function verwerfeStandImSpeicher(): void {
+  cancelAllPending();
+  for (const { tableId } of resourceDefs()) {
+    document.querySelector<CustomHTMLTableElement>(`#${tableId}`)?.instance.rows.load([]);
+  }
+}
+
 /**
- * Wechselt den Act-as-Benutzer, leert den Ressourcen-Cache, lädt dessen Daten für den gespeicherten Monat/Jahr und springt auf `#start`.
+ * Wechselt den Act-as-Benutzer: rettet vorher Ungespeichertes (Abbruch moeglich), leert den Ressourcen-Cache, lädt dessen Daten für den gespeicherten Monat/Jahr und springt auf `#start`.
  *
  * @param userId - Benutzer, in dessen Namen gearbeitet wird; `null` = eigener Account.
  * @param userName - Anzeigename des Benutzers für die Act-as-Anzeige.
  */
 export async function loadUserDataForAdminSelection(userId: string | null, userName?: string): Promise<void> {
+  if (hatUngespeichertes('benutzerwechsel') && !(await sichereVorVerlassen('benutzerwechsel'))) return;
+  // Ein laufendes Laden schriebe sonst Daten des bisherigen Benutzers in den geleerten Cache.
+  await laufenderAbgleich();
+
+  // Die Knoepfe eines offenen Konflikts wirkten sonst mit dessen Serverstand auf den neuen Benutzer.
+  invokeHook('session:discard-conflict');
+  verwerfeStandImSpeicher();
   setActAsUser(userId, userName);
   clearLoadedUserResourceCache();
 

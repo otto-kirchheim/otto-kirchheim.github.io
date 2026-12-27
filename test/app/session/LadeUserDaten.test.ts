@@ -22,6 +22,7 @@ const {
   isAutoSaveEnabledMock,
   setAutoSaveEnabledMock,
   cancelAllPendingMock,
+  scheduleAutoSaveMock,
 } = vi.hoisted(() => ({
   overwriteUserDatenMock: vi.fn(),
   aktualisiereBerechnungMock: vi.fn(),
@@ -44,6 +45,7 @@ const {
   isAutoSaveEnabledMock: vi.fn().mockReturnValue(true),
   setAutoSaveEnabledMock: vi.fn(),
   cancelAllPendingMock: vi.fn(),
+  scheduleAutoSaveMock: vi.fn(),
 }));
 
 vi.mock('@/app/session/overwriteUserDaten', () => ({
@@ -102,6 +104,8 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
   isAutoSaveEnabled: isAutoSaveEnabledMock,
   setAutoSaveEnabled: setAutoSaveEnabledMock,
   cancelAllPending: cancelAllPendingMock,
+  scheduleAutoSave: scheduleAutoSaveMock,
+  markResourcesIdle: vi.fn(),
 }));
 
 import '@/app/features';
@@ -1210,5 +1214,24 @@ describe('loadUserDaten', () => {
 
       expect(flushResourceMock).toHaveBeenCalledWith('settings');
     });
+  });
+
+  it('sendet offline gespeicherte Einstellungen nach dem Laden ohne Konflikt', async () => {
+    const lokal = { Pers: { Vorname: 'Neu' }, VorgabenB: {}, Einstellungen: {} };
+    loadAllYearDataMock.mockResolvedValue({
+      vorgabenU: { ...lokal, Pers: { Vorname: 'Alt' } },
+      datenGeld: {},
+      timestamps: { VorgabenU: '2026-01-01T00:00:00.000Z' },
+    });
+    storageCheckMock.mockImplementation((key: string) => key === 'VorgabenU' || key === 'VorgabenUOffen');
+    storageGetMock.mockImplementation((key: string) => {
+      if (key === 'VorgabenUOffen') return Date.parse('2026-02-01T00:00:00.000Z');
+      return key === 'VorgabenU' ? lokal : undefined;
+    });
+    storageGetTimestampMock.mockReturnValue(0);
+
+    await loadUserDaten(3, 2026);
+
+    expect(scheduleAutoSaveMock).toHaveBeenCalledWith('settings');
   });
 });

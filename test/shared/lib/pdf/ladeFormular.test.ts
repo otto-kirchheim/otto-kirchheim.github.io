@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, mock, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, mock, vi } from 'bun:test';
 
 type FetchAufruf = { pfad: string; daten: unknown; methode: string };
 
@@ -147,6 +147,39 @@ describe('ladeFormular', () => {
       const fehler = await modul.holeVorlageAlsDatei('abc123').catch((e: unknown) => e);
 
       expect(fehler).toBeInstanceOf(modul.ApiFehler);
+    });
+  });
+
+  describe('offline', () => {
+    beforeEach(() => void Object.defineProperty(navigator, 'onLine', { value: false, configurable: true }));
+    afterEach(() => void Object.defineProperty(navigator, 'onLine', { value: true, configurable: true }));
+
+    it('nimmt Version und Vorlage aus dem Cache, ohne den Server anzuklopfen', async () => {
+      const base64 = await alsBase64('gecachter-inhalt');
+      const { modul, rawFetchAufrufe, buildMock } = await ladeModul({
+        fetchRetryWirft: new Error('Keine Internetverbindung'),
+        storageInitial: {
+          formularVersionCache: { 'ea:2026-04-01': { version: gueltigeVersion, timestamp: Date.now() } },
+          vorlagenPdfCache: { abc123: { base64, timestamp: Date.now() } },
+        },
+      });
+
+      await modul.ladeUndErzeugePdf('ea', '2026-04-01', {});
+
+      expect(buildMock).toHaveBeenCalled();
+      expect(rawFetchAufrufe).toHaveLength(0);
+    });
+
+    it.each(['ohne Version', 'ohne Vorlage'])('meldet %s im Cache verstaendlich', async fall => {
+      const { modul } = await ladeModul({
+        fetchRetryWirft: new Error('Keine Internetverbindung'),
+        storageInitial:
+          fall === 'ohne Vorlage'
+            ? { formularVersionCache: { 'ea:2026-04-01': { version: gueltigeVersion, timestamp: Date.now() } } }
+            : {},
+      });
+
+      await expect(modul.ladeUndErzeugePdf('ea', '2026-04-01', {})).rejects.toThrow('keine Vorlage gespeichert');
     });
   });
 

@@ -8,6 +8,11 @@ import Storage from '@/shared/lib/storage/Storage';
 import { default as updateTabVisibility } from '@/shared/model/navigation/updateTabVisibility';
 import { getUserCookie, isAdmin } from '@/shared/api/token/decodeAccessToken';
 import { initAutoSaveEventListener } from '@/shared/lib/autosave/autoSave';
+import { merkeLadenOffen } from '@/shared/lib/autosave/abgleich';
+import { syncFeatureTabs } from '@/shared/lib/feature/syncFeatureTabs';
+import { publishEvent } from '@/shared/lib/events/appEvents';
+import changeMonatJahr from '@/shared/model/period/changeMonatJahr';
+import { setMonatsUeberschriften } from '@/shared/model/period/setMonatJahr';
 import { setNavigationSichtbar } from '@/shared/model/navigation/navigationVisibleStore';
 import { setzeHauptTabErlaubtPruefung } from '@/shared/model/navigation/tabController';
 import { createModalLogin } from '@/features/auth/ui';
@@ -20,6 +25,22 @@ import { markStep } from '@/shared/lib/lifecycle/initSequence';
 setzeHauptTabErlaubtPruefung(id => id === 'start' || (Storage.check('Benutzer') && Boolean(getUserCookie())));
 
 let adminTabMounted = false;
+
+/**
+ * Offline-Start: mountet die Feature-Tabs aus dem lokalen Stand. Geladen und abgeglichen wird beim Verbinden.
+ *
+ * @param monat - Gespeicherter Monat (1-12).
+ * @param jahr - Gespeichertes Jahr.
+ * @param aktivierteTabs - Tab-Auswahl aus den lokalen Einstellungen.
+ */
+async function zeigeLokalenStand(monat: number, jahr: number, aktivierteTabs: string[] | undefined): Promise<void> {
+  merkeLadenOffen();
+  setMonatsUeberschriften(jahr, monat);
+  await syncFeatureTabs(aktivierteTabs);
+  // Sperrt die Knoepfe, falls ein Jahreswechsel noch nicht geladen ist.
+  changeMonatJahr();
+  publishEvent('data:changed', { resource: 'settings', action: 'update' });
+}
 
 /** Mountet den Admin-Tab einmalig per Lazy-Import, sofern der Benutzer Admin ist. */
 async function ensureAdminTabMounted(): Promise<void> {
@@ -155,6 +176,11 @@ registerAppStartTask(() => {
     markStep('session-restore', 'sr:autosave-indicator');
 
     if (navigator.onLine) selectYear(monat, jahr);
+    else {
+      zeigeLokalenStand(monat, jahr, localVorgabenU?.Einstellungen?.aktivierteTabs).catch((error: unknown) =>
+        console.error('Offline-Start fehlgeschlagen:', error),
+      );
+    }
     markStep('session-restore', 'sr:select-year');
   } else {
     adminElemente.forEach(el => (el.hidden = true));

@@ -1,19 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 // --- Hoisted mocks ---
-const { mockCreateSnackBar, mockSetDisableButton, mockReconnectHandler } = (
+const { mockCreateSnackBar, mockAktualisiereSperre } = (
   vi as typeof vi & { hoisted: <T>(factory: () => T) => T }
 ).hoisted(() => ({
   mockCreateSnackBar: vi.fn(() => ({ Close: vi.fn() })),
-  mockSetDisableButton: vi.fn(),
-  mockReconnectHandler: vi.fn(),
+  mockAktualisiereSperre: vi.fn(),
 }));
 
 vi.mock('@/shared/ui/snackbar/CustomSnackbar', () => ({ createSnackBar: mockCreateSnackBar }));
-vi.mock('@/shared/ui/button-loading/buttonDisable', () => ({ setDisableButton: mockSetDisableButton }));
+vi.mock('@/shared/ui/button-loading/buttonDisable', () => ({ aktualisiereButtonSperre: mockAktualisiereSperre }));
 
 import setOffline from '@/app/shell/setOffline';
-import { registerHook, clearAllHooks } from '@/shared/lib/feature';
 
 describe('setOffline', () => {
   // Cleanup-Tracking: um registrierte Event-Listener nach jedem Test zu entfernen
@@ -22,9 +20,7 @@ describe('setOffline', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    clearAllHooks();
     registeredListeners.length = 0;
-    registerHook('network:reconnect', mockReconnectHandler);
 
     addEventSpy = vi
       .spyOn(window, 'addEventListener')
@@ -39,9 +35,9 @@ describe('setOffline', () => {
     addEventSpy.mockRestore();
   });
 
-  it('deaktiviert Buttons', () => {
+  it('wertet die Button-Sperre neu aus', () => {
     setOffline();
-    expect(mockSetDisableButton).toHaveBeenCalledWith(true);
+    expect(mockAktualisiereSperre).toHaveBeenCalledTimes(1);
   });
 
   it('zeigt Offline-Snackbar', () => {
@@ -61,7 +57,7 @@ describe('setOffline', () => {
     expect(addEventSpy).toHaveBeenCalledWith('online', expect.any(Function), { once: true });
   });
 
-  it('bei online-Event: aktiviert Buttons, schließt Snackbar, zeigt online-Nachricht', () => {
+  it('bei online-Event: gibt Buttons frei, schließt Snackbar, zeigt online-Nachricht', () => {
     const closeFn = vi.fn();
     mockCreateSnackBar.mockReturnValueOnce({ Close: closeFn });
 
@@ -72,8 +68,7 @@ describe('setOffline', () => {
     expect(onlineHandler).toBeDefined();
     (onlineHandler as EventListener)(new Event('online'));
 
-    expect(mockSetDisableButton).toHaveBeenCalledWith(false);
-    expect(mockReconnectHandler).toHaveBeenCalled();
+    expect(mockAktualisiereSperre).toHaveBeenCalledTimes(2);
     expect(closeFn).toHaveBeenCalled();
     // Zweiter Snackbar-Call für "Du bist wieder online"
     expect(mockCreateSnackBar).toHaveBeenCalledTimes(2);

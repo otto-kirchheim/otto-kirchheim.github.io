@@ -281,10 +281,10 @@ export function EwtTab() {
 
       <div>
         <DBStack direction="row" wrap justifyContent="center" gap="medium" className="knopfreihe knopfreihe-luft">
-          <DBButton type="button" variant="brand" icon="plus" id="btnESEE" data-disabler>
+          <DBButton type="button" variant="brand" icon="plus" id="btnESEE" data-disabler data-offline-ok>
             Anwesenheit
           </DBButton>
-          <DBButton type="button" variant="brand" icon="bar_chart" id="btnZb" data-disabler>
+          <DBButton type="button" variant="brand" icon="bar_chart" id="btnZb" data-disabler data-offline-ok>
             Berechnen
           </DBButton>
           <DBLoadingButton
@@ -294,11 +294,19 @@ export function EwtTab() {
             icon="save"
             id="btnSaveE"
             data-disabler
+            data-offline-ok
             autoSaveResources={['EWT']}
           >
             Speichern
           </DBLoadingButton>
-          <DBLoadingButton type="button" variant="filled" icon="download" id="btnDownloadE" data-disabler>
+          <DBLoadingButton
+            type="button"
+            variant="filled"
+            icon="download"
+            id="btnDownloadE"
+            data-disabler
+            data-offline-ok
+          >
             PDF erzeugen
           </DBLoadingButton>
         </DBStack>

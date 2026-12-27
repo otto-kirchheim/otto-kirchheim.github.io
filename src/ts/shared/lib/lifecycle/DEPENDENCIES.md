@@ -25,7 +25,6 @@ storage:user
 | Hook | Handler | Registered by |
 |------|---------|--------------|
 | `auth:failure` | `logoutUser` | `main.ts` |
-| `network:reconnect` | `changeMonatJahr` | `main.ts` |
 | `pre-save:settings` | `saveEinstellungen` | `main.ts` |
 
 ### Event Subscriptions

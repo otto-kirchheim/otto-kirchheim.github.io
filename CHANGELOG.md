@@ -9,10 +9,16 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
 
 - Formular-Editor: Summenzeilen folgen ihrer Spalte, auch wenn eine Seite die Spalten anders anordnet. Neu auf Seiten
   mit eigenen Spalten: „Spalte aus der Tabelle übernehmen“.
+- Ohne Verbindung lassen sich Einträge anlegen, Zeiten berechnen, PDFs erzeugen (mit zuvor online geladener Vorlage)
+  und speichern. Gespeichert wird zunächst auf dem Gerät; nach dem Wieder-online gleicht die App erst mit dem Server ab
+  und sendet dann. Vorgemerkte Löschungen und bei abgeschaltetem AutoSave alles brauchen danach erneut „Speichern“.
 
 ### Behoben
 
 - Passwort ändern meldet nicht mehr ab (braucht den passenden Backend-Stand).
+- Die Sperre bei veralteter App-Version blieb nach einem Speichern oder nach Wieder-online nicht bestehen.
+- „Speichern“ während eines laufenden AutoSave konnte dieselben Einträge ein zweites Mal senden.
+- Admin: Beim Wechsel des Benutzers gingen ungespeicherte Änderungen ohne Rückfrage verloren.
 - Jahreswechsel und Abmelden: ungespeicherte Einträge werden vorher gesendet statt verworfen; was sich nicht speichern
   lässt, entscheidet der Benutzer. Scheitert das Laden eines Jahres, bleibt die App beim bisherigen Jahr.
 - Einstellungen kamen teils nicht beim Server an (nach fehlgeschlagenem Speichern, nach dem Bereitschafts-Dialog, nach

@@ -99,15 +99,14 @@ describe('changeMonatJahr', () => {
     expect(createSnackBarMock).not.toHaveBeenCalled();
   });
 
-  it('setzt Button disabled wenn Jahr übereinstimmt aber offline', () => {
+  it('laesst den Schalter offline offen: offline sperrt der Store nur servergebundene Buttons', () => {
     createInputs(3, 2026);
     storageCompareMock.mockReturnValue(true);
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
 
     changeMonatJahr();
 
-    expect(buttonDisableMock).toHaveBeenCalledWith(false);
-    expect(buttonDisableMock).toHaveBeenCalledWith(true);
+    expect(buttonDisableMock.mock.calls).toEqual([[false]]);
   });
 
   it('speichert Monat und zeigt Snackbar wenn Jahr matcht aber Monat ändert sich', () => {
@@ -158,21 +157,6 @@ describe('changeMonatJahr', () => {
     changeMonatJahr();
 
     expect(buttonDisableMock).toHaveBeenCalledWith(true, 'btnAuswaehlen');
-  });
-
-  it('sperrt auch "Auswaehlen" wenn offline und Jahr sich ändert', () => {
-    createInputs(3, 2025);
-    storageCompareMock.mockReturnValue(false);
-    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
-
-    createTableWithFilter('tableBZ');
-    createTableWithFilter('tableBE');
-    createTableWithFilter('tableE');
-    createTableWithFilter('tableN');
-
-    changeMonatJahr();
-
-    expect(buttonDisableMock).toHaveBeenCalledWith(true, undefined);
   });
 
   it('filtert Tabellen ohne übergebenen Monat wenn Jahr sich ändert', () => {

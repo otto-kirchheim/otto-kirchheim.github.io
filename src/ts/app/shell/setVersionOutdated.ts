@@ -1,5 +1,5 @@
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
-import { setDisableButton } from '@/shared/ui/button-loading/buttonDisable';
+import { sperreFuerVeralteteVersion } from '@/shared/ui/button-loading/buttonDisable';
 
 /** Hoechstens so lange auf den neuen Service Worker warten, dann trotzdem neu laden. Auf dem Handy dauert es 20-30 s. */
 const SW_WARTEZEIT_MS = 60000;
@@ -67,7 +67,7 @@ function starteAktualisierung(updateSW: (reloadPage?: boolean) => Promise<void>)
  * @param updateSW - Service-Worker-Update aus `registerSW`.
  */
 export default function setVersionOutdated(updateSW: (reloadPage?: boolean) => Promise<void>): void {
-  setDisableButton(true);
+  sperreFuerVeralteteVersion();
   createSnackBar({
     message: 'Eine neue App-Version ist verfügbar.',
     dismissible: false,

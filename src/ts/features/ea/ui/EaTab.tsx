@@ -172,7 +172,7 @@ export function EaTab() {
 
       <div>
         <DBStack direction="row" wrap justifyContent="center" gap="medium" className="knopfreihe knopfreihe-luft">
-          <DBButton type="button" variant="brand" icon="plus" id="btnESEA" data-disabler>
+          <DBButton type="button" variant="brand" icon="plus" id="btnESEA" data-disabler data-offline-ok>
             Hinzufügen
           </DBButton>
           <DBLoadingButton
@@ -182,11 +182,19 @@ export function EaTab() {
             icon="save"
             id="btnSaveEA"
             data-disabler
+            data-offline-ok
             autoSaveResources={['EA']}
           >
             Speichern
           </DBLoadingButton>
-          <DBLoadingButton type="button" variant="filled" icon="download" id="btnDownloadEA" data-disabler>
+          <DBLoadingButton
+            type="button"
+            variant="filled"
+            icon="download"
+            id="btnDownloadEA"
+            data-disabler
+            data-offline-ok
+          >
             PDF erzeugen
           </DBLoadingButton>
         </DBStack>

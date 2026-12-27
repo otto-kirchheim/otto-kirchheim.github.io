@@ -292,6 +292,7 @@ export default function EinstellungenTab() {
           id="btnSaveEinstellungen"
           icon="save"
           data-disabler
+          data-offline-ok
           autoSaveResources={['settings']}
           className="einstellungen-speichern"
         >

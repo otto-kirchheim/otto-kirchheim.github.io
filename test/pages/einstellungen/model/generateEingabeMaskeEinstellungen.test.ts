@@ -8,7 +8,7 @@ vi.mock('@/features/ber/model/constants', () => ({
 }));
 
 vi.mock('@/shared/lib/storage/Storage', () => ({
-  default: { get: vi.fn(), set: vi.fn(), check: vi.fn() },
+  default: { get: vi.fn(), getTimestamp: vi.fn(() => 0), setWithTimestamp: vi.fn(), set: vi.fn(), check: vi.fn() },
 }));
 
 import '@/app/features';

@@ -30,10 +30,10 @@ import {
   showErrorDialog,
 } from './errorHandling';
 import { findOverlapBlockedRows } from './overlapGuard';
-import { getHook } from '@/shared/lib/feature/hookRegistry';
-import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import type { BulkErrorEntry } from '@/shared/api/apiFetchHelper';
-import { vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
+import { einstellungenOffenSeit, vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
+import { brauchtAbgleich, gleicheAb, merkeAbgleichOffen } from './abgleich';
+import { istKonfliktOffen } from './konfliktStatus';
 
 // ─── Konfiguration ───────────────────────────────────────
 
@@ -55,6 +55,7 @@ interface ResourceState {
   lastError: string | null;
   queuedDuringSave: boolean;
   skipNextSavingSchedule: boolean;
+  request: Promise<void> | null;
 }
 
 type StatusListener = (resource: TResourceKey, status: TSaveStatus, error?: string) => void;
@@ -80,6 +81,7 @@ function stateOf(resource: TResourceKey): ResourceState {
       lastError: null,
       queuedDuringSave: false,
       skipNextSavingSchedule: false,
+      request: null,
     };
     resourceStates.set(resource, state);
   }
@@ -268,6 +270,41 @@ export function hasPendingTableChanges(resource: Exclude<TResourceKey, 'settings
   return hasPendingResourceChanges(resource, includeDeletes);
 }
 
+/**
+ * Sind irgendwo Loeschungen vorgemerkt? Die sendet nur das manuelle Speichern.
+ *
+ * @returns `true`, wenn mindestens eine Tabelle eine vorgemerkte Loeschung hat.
+ */
+export function hatVorgemerkteLoeschungen(): boolean {
+  return resourceKeys().some(key => (findTable(tableIdOf(key))?.rows.getChanges(true).delete.length ?? 0) > 0);
+}
+
+/** Schreibt alle Tabellen mit offenen Aenderungen in den Storage, samt `__localState`. */
+export function sichereTabellenLokal(): void {
+  for (const key of resourceKeys()) {
+    const table = findTable(tableIdOf(key));
+    if (table && hasPendingResourceChanges(key, true)) updateLocalStorage(key, table);
+  }
+}
+
+/** Gibt es etwas, das noch zum Server muss? */
+function hatOffeneAenderungen(): boolean {
+  return (
+    resourceKeys().some(key => hasPendingResourceChanges(key, true)) ||
+    stateOf('settings').status === 'pending' ||
+    einstellungenOffenSeit() !== null
+  );
+}
+
+/**
+ * Gleicht nach einer Offline-Phase mit dem Server ab, bevor gesendet wird (`abgleich.ts`).
+ *
+ * @returns `true`, wenn gesendet werden darf.
+ */
+export function synchronisiereNachVerbinden(): Promise<boolean> {
+  return gleicheAb(hatOffeneAenderungen, sichereTabellenLokal);
+}
+
 // ─── Event-Driven AutoSave ──────────────────────────────
 
 /**
@@ -289,18 +326,19 @@ export function initAutoSaveEventListener(): void {
 
 /**
  * Erstellt den `onChange`-Handler einer Ressource für `createCustomTable`. Publiziert `data:changed`,
- * worauf `initAutoSaveEventListener` reagiert.
+ * worauf `initAutoSaveEventListener` reagiert. Offline landet die Aenderung zusaetzlich sofort im Storage, sonst
+ * ginge sie beim Neuladen verloren.
  *
  * @param resource - Ressource der Tabelle.
- * @returns `onChange`-Handler; ohne aktives AutoSave ein No-Op.
+ * @returns `onChange`-Handler; ohne aktives AutoSave wird nur gesichert, nicht gesendet.
  */
 export function createOnChangeHandler<T extends CustomTableTypes>(
   resource: TResourceKey,
 ): (table: CustomTable<T>) => void {
   return table => {
     const zurueckgeholt = resource !== 'settings' && stehtImStorageAlsGeloescht(resource, table);
-    if (zurueckgeholt) updateLocalStorage(resource, table);
-    else if (!autoSaveEnabled) return;
+    if (resource !== 'settings' && (zurueckgeholt || !navigator.onLine)) updateLocalStorage(resource, table);
+    if (!zurueckgeholt && !autoSaveEnabled) return;
     publishEvent('data:changed', { resource, action: 'update' });
   };
 }
@@ -391,7 +429,8 @@ export async function flushResource(resource: TResourceKey): Promise<void> {
 }
 
 /**
- * Sendet die anstehenden Änderungen einer Ressource und übernimmt die Antwort. Offline: `pending` mit Online-Retry; Überlappung mit ungesyncter Löschung: `blocked`. Änderungen während des Requests (`queuedDuringSave`) löst ein Folgelauf aus.
+ * Einziger Weg zum Server: offline nur vormerken, nach einer Offline-Phase erst abgleichen, je Ressource nur ein
+ * Request zur Zeit (Timer und `flushAll` schickten sonst dieselben Neuanlagen zweimal).
  *
  * @param resource - Zu speichernde Ressource.
  * @param includeDeletes - Löschungen mitsenden (nur manuelles Speichern).
@@ -405,6 +444,38 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
     registerOnlineRetry();
     return;
   }
+
+  // Bei offenem Konflikt sendet auch kein direkter `flushResource` (z. B. Zeitraum vor einem Einsatz).
+  if (brauchtAbgleich() || istKonfliktOffen()) {
+    if (!(await synchronisiereNachVerbinden())) {
+      setStatus(resource, 'pending');
+      // Bei offenem Konflikt nicht neu vormerken: geladen ist schon, es fehlt die Entscheidung des Benutzers.
+      if (!istKonfliktOffen()) registerOnlineRetry();
+      return;
+    }
+    // Das Laden kann neu eingeplant haben; gesendet wird jetzt.
+    if (state.timer) {
+      clearTimeout(state.timer);
+      state.timer = null;
+    }
+  }
+
+  while (state.request) await state.request;
+  state.request = sendeRessource(resource, includeDeletes).finally(() => {
+    state.request = null;
+  });
+  await state.request;
+}
+
+/**
+ * Sendet die anstehenden Änderungen einer Ressource und übernimmt die Antwort. Überlappung mit ungesyncter Löschung: `blocked`. Änderungen während des Requests (`queuedDuringSave`) löst ein Folgelauf aus.
+ *
+ * @param resource - Zu speichernde Ressource.
+ * @param includeDeletes - Löschungen mitsenden (nur manuelles Speichern).
+ * @returns Promise, das nach Abschluss erfüllt wird; Fehler landen im Status.
+ */
+async function sendeRessource(resource: TResourceKey, includeDeletes: boolean): Promise<void> {
+  const state = stateOf(resource);
 
   if (resource === 'settings') {
     await saveSettingsNow();
@@ -596,7 +667,7 @@ async function saveSettingsNow(): Promise<void> {
     const hasQueuedChanges = state.queuedDuringSave;
     state.queuedDuringSave = false;
     if (hasQueuedChanges) {
-      void saveSettingsNow();
+      void saveResourceNow('settings');
     }
   }
 }
@@ -604,30 +675,12 @@ async function saveSettingsNow(): Promise<void> {
 // ─── Online-Retry ────────────────────────────────────────
 
 /**
- * Laedt die Serverdaten und gleicht sie mit dem lokalen Stand ab, bevor offene Aenderungen gespeichert werden
- * (Hook `session:load-month`). Nach einem Offline-Zeitraum kann ein anderes Geraet dieselbe Zeile geaendert haben; ein
- * blindes Speichern wuerde sie ueberschreiben. Ein Konflikt oeffnet den Dialog und sperrt AutoSave.
- *
- * @returns `false`, wenn nicht geladen werden konnte (dann nicht speichern); `true` sonst, auch ohne registrierten Hook.
- */
-async function gleicheVorSpeichernAb(): Promise<boolean> {
-  const laden = getHook('session:load-month');
-  if (!laden) return true;
-  const { monat, jahr } = getStoredMonatJahr();
-  try {
-    return (await laden(monat, jahr)) !== false;
-  } catch (err: unknown) {
-    console.error('[AutoSave] Abgleich vor dem Speichern fehlgeschlagen:', err);
-    return false;
-  }
-}
-
-/**
  * Plant beim nächsten `online`-Event einen AutoSave für alle Ressourcen mit Status `pending` (einmalig registriert).
- * Vorher wird mit dem Server abgeglichen (`gleicheVorSpeichernAb`); scheitert das, bleibt alles `pending` und der
- * Listener wird fuer das naechste `online`-Event neu registriert.
+ * Vorher wird mit dem Server abgeglichen (`synchronisiereNachVerbinden`); scheitert das, bleibt alles `pending` und
+ * der Listener wird fuer das naechste `online`-Event neu registriert.
  */
 function registerOnlineRetry(): void {
+  merkeAbgleichOffen();
   if (onlineListenerRegistered) return;
   onlineListenerRegistered = true;
 
@@ -639,8 +692,8 @@ function registerOnlineRetry(): void {
       const offene = alleRessourcen().filter(key => stateOf(key).status === 'pending');
       if (offene.length === 0) return;
 
-      if (autoSaveEnabled && !(await gleicheVorSpeichernAb())) {
-        registerOnlineRetry();
+      if (!(await synchronisiereNachVerbinden())) {
+        if (!istKonfliktOffen()) registerOnlineRetry();
         return;
       }
       for (const key of offene) scheduleAutoSave(key);

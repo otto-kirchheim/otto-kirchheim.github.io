@@ -68,12 +68,12 @@ type TAutoSaveBadge = {
  * Icons (DB UX, `data-icon`):
  * - idle:             kein Badge sichtbar
  * - pending:          cloud                       (grau)
- * - pending+offline:  wifi_disabled               (gelb) -- Änderungen warten auf Verbindung
  * - saving:           cloud_upload                (blau, pulse-Animation)
  * - saved:            check_circle                (grün, verblasst nach 2 s)
  * - error (Daten):    exclamation_mark_circle     (rot)
  * - error (Netzwerk): wifi_disabled               (rot)  -- Server nicht erreichbar
  * - blocked:          exclamation_mark_triangle   (gelb) -- Überschneidung mit ungespeicherter Löschung
+ * - offline:          wifi_disabled               (gelb) -- immer, ausser bei error/blocked; "Speichern" sichert lokal
  *
  * Props: `resources`: die beobachteten Ressourcen, deren AutoSave-Status angezeigt wird.
  */
@@ -97,7 +97,8 @@ const AutoSaveBadge: FC<TAutoSaveBadge> = ({ resources }) => {
   }, [status]);
 
   const icon = ICON_MAP[status];
-  const visible = !faded && !!icon;
+  const zeigeOffline = offline && status !== 'error' && status !== 'blocked';
+  const visible = zeigeOffline || (!faded && !!icon);
 
   let iconName = icon;
   let semantic = SEMANTIK_MAP[status];
@@ -107,10 +108,10 @@ const AutoSaveBadge: FC<TAutoSaveBadge> = ({ resources }) => {
     const allNetwork = errorMessages.length > 0 && errorMessages.every(isNetworkError);
     iconName = allNetwork ? ICON_OFFLINE : 'exclamation_mark_circle';
     title = errorMessages.length > 0 ? errorMessages.join('\n') : TOOLTIP_MAP.error;
-  } else if (status === 'pending' && offline) {
+  } else if (zeigeOffline) {
     iconName = ICON_OFFLINE;
     semantic = 'warning';
-    title = 'Offline – Änderungen werden bei Verbindung gespeichert';
+    title = 'Offline – wird lokal gespeichert';
   }
 
   return (

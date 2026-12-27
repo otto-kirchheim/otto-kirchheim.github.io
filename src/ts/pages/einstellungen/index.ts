@@ -317,7 +317,7 @@ function waehleZeitraum(): void {
   const jahrInput = document.querySelector<HTMLInputElement>('#Jahr');
   const jahr = Number(jahrInput?.value);
   const jahreswechsel = Boolean(jahrInput) && Storage.check('Jahr') && !Storage.compare<number>('Jahr', jahr);
-  if (!jahreswechsel || !navigator.onLine || !hatUngespeichertes()) {
+  if (!jahreswechsel || !navigator.onLine || !hatUngespeichertes('wechseln')) {
     selectYear();
     return;
   }
@@ -339,7 +339,7 @@ function waehleZeitraum(): void {
 
 /** "Abmelden": sendet vorher ungespeicherte Änderungen bzw. fragt nach, bevor sie verworfen werden. */
 function meldeAb(): void {
-  if (!hatUngespeichertes()) {
+  if (!hatUngespeichertes('abmelden')) {
     logoutUser({ reason: 'manual' });
     return;
   }

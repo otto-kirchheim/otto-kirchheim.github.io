@@ -4,7 +4,9 @@ import {
   getResourceStatus,
   isAutoSaveEnabled,
   onAutoSaveStatus,
+  synchronisiereNachVerbinden,
 } from '@/shared/lib/autosave/autoSave';
+import { einstellungenOffenSeit } from '@/shared/lib/storage/offeneEinstellungen';
 import { istVersionVeraltet } from '@/shared/api/FetchRetry';
 import { istKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { hasPendingLocalChanges } from '@/shared/lib/ressource/metaFields';
@@ -15,7 +17,14 @@ import { confirmDialog } from '@/shared/ui/dialog/confirmDialog';
 import type { CustomHTMLTableElement } from '@/types';
 
 /** Aktion, die ungespeicherte Änderungen verwerfen würde. */
-export type TVerlassenAnlass = 'wechseln' | 'abmelden';
+export type TVerlassenAnlass = 'wechseln' | 'abmelden' | 'benutzerwechsel';
+
+/** Beschriftungen der Rueckfragen je Anlass. */
+const TEXTE: Record<TVerlassenAnlass, { vorgang: string; titel: string; trotzdem: string }> = {
+  wechseln: { vorgang: 'Jahreswechsel', titel: 'Jahr wechseln', trotzdem: 'Trotzdem wechseln' },
+  abmelden: { vorgang: 'Abmelden', titel: 'Abmelden', trotzdem: 'Trotzdem abmelden' },
+  benutzerwechsel: { vorgang: 'Benutzerwechsel', titel: 'Benutzer wechseln', trotzdem: 'Trotzdem wechseln' },
+};
 
 interface OffeneRessource {
   beschreibung: string;
@@ -59,29 +68,42 @@ async function warteAufSpeicherEnde(): Promise<void> {
 }
 
 /**
- * Würden bei Jahreswechsel oder Abmelden jetzt Änderungen verloren gehen?
+ * Liegen Einstellungen nur lokal vor, die der Anlass verwerfen wuerde? Abmelden und Benutzerwechsel entfernen sie; das
+ * Profil haengt an keinem Jahr und uebersteht den Jahreswechsel.
+ */
+function einstellungenNurLokal(anlass: TVerlassenAnlass): boolean {
+  return anlass !== 'wechseln' && einstellungenOffenSeit() !== null;
+}
+
+/**
+ * Würden bei Jahreswechsel, Abmelden oder Benutzerwechsel jetzt Änderungen verloren gehen?
  *
+ * @param anlass - `wechseln` (Jahr), `abmelden` oder `benutzerwechsel`.
  * @returns `true`, wenn `sichereVorVerlassen` vorher laufen muss.
  */
-export function hatUngespeichertes(): boolean {
-  return offeneRessourcen().length > 0 || speichertGerade() || getResourceStatus('settings').status === 'pending';
+export function hatUngespeichertes(anlass: TVerlassenAnlass): boolean {
+  return (
+    offeneRessourcen().length > 0 ||
+    speichertGerade() ||
+    getResourceStatus('settings').status === 'pending' ||
+    einstellungenNurLokal(anlass)
+  );
 }
 
 let laeuft = false;
 
 /** Sendet und fragt nach, siehe `sichereVorVerlassen`. */
 async function sichere(anlass: TVerlassenAnlass): Promise<boolean> {
-  const vorgang = anlass === 'wechseln' ? 'Jahreswechsel' : 'Abmelden';
-  const titel = anlass === 'wechseln' ? 'Jahr wechseln' : 'Abmelden';
+  const { vorgang, titel, trotzdem } = TEXTE[anlass];
   const namen = (offen: OffeneRessource[]) => offen.map(eintrag => eintrag.beschreibung).join(', ');
   const anzahl = (offen: OffeneRessource[]) => offen.reduce((summe, eintrag) => summe + eintrag.anzahl, 0);
 
   await warteAufSpeicherEnde();
 
-  // Nicht senden bei offenem Konflikt (überschriebe den Server, bevor der Benutzer gewählt hat) und bei veralteter
-  // App-Version (der Server nimmt nichts mehr an).
-  if (!istKonfliktOffen() && !istVersionVeraltet()) {
-    const einstellungenOffen = getResourceStatus('settings').status === 'pending';
+  // Nicht senden offline, bei offenem Konflikt (überschriebe den Server, bevor der Benutzer gewählt hat) und bei
+  // veralteter App-Version (der Server nimmt nichts mehr an). Nach einer Offline-Phase wird erst abgeglichen.
+  if (navigator.onLine && !istKonfliktOffen() && !istVersionVeraltet() && (await synchronisiereNachVerbinden())) {
+    const einstellungenOffen = getResourceStatus('settings').status === 'pending' || einstellungenNurLokal(anlass);
     const offen = offeneRessourcen();
 
     if (offen.length && (offen.some(eintrag => eintrag.loeschungen) || !isAutoSaveEnabled())) {
@@ -108,25 +130,29 @@ async function sichere(anlass: TVerlassenAnlass): Promise<boolean> {
   // Der Server kann beim Speichern abgemeldet haben (abgelaufene Sitzung): dann ist nichts mehr zu tun.
   if (!Storage.check('Benutzer')) return false;
 
-  // Ohne aktuelle Version lässt sich kein Jahr laden: hierbleiben, nichts verwerfen. Den Hinweis zum Aktualisieren
+  // Ohne aktuelle Version lässt sich nichts laden: hierbleiben, nichts verwerfen. Den Hinweis zum Aktualisieren
   // zeigt `setVersionOutdated`.
-  if (anlass === 'wechseln' && istVersionVeraltet()) return false;
+  if (anlass !== 'abmelden' && istVersionVeraltet()) return false;
 
   const rest = offeneRessourcen();
-  if (!rest.length) return true;
-  const grund = istVersionVeraltet() ? '\nDie App ist veraltet, Speichern ist nicht mehr möglich.' : '';
-  return confirmDialog(`Nicht gespeichert: ${namen(rest)}.${grund}\nDiese Änderungen gehen verloren.`, {
+  const nurLokal = einstellungenNurLokal(anlass);
+  if (!rest.length && !nurLokal) return true;
+  let grund = '';
+  if (istVersionVeraltet()) grund = '\nDie App ist veraltet, Speichern ist nicht mehr möglich.';
+  else if (!navigator.onLine) grund = '\nDu bist offline, Speichern ist nicht möglich.';
+  const offeneNamen = [...rest.map(eintrag => eintrag.beschreibung), ...(nurLokal ? ['Einstellungen'] : [])].join(', ');
+  return confirmDialog(`Nicht gespeichert: ${offeneNamen}.${grund}\nDiese Änderungen gehen verloren.`, {
     title: titel,
-    confirmLabel: `Trotzdem ${anlass}`,
+    confirmLabel: trotzdem,
   });
 }
 
 /**
- * Rettet ungespeicherte Änderungen vor Jahreswechsel oder Abmelden. Neue und geänderte Zeilen werden gesendet;
+ * Rettet ungespeicherte Änderungen vor Jahreswechsel, Abmelden oder Benutzerwechsel. Neue und geänderte Zeilen werden gesendet;
  * vorgemerkte Löschungen (oder alles bei abgeschaltetem AutoSave) erst nach Rückfrage. Bleibt etwas offen, entscheidet
  * der Benutzer, ob es verworfen wird.
  *
- * @param anlass - `wechseln` (Jahr) oder `abmelden`.
+ * @param anlass - `wechseln` (Jahr), `abmelden` oder `benutzerwechsel`.
  * @returns `true`, wenn fortgefahren werden darf; `false` bei Abbruch oder wenn schon eine Rückfrage läuft.
  */
 export async function sichereVorVerlassen(anlass: TVerlassenAnlass): Promise<boolean> {

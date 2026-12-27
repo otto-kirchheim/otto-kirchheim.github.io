@@ -2,11 +2,11 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import { getUserCookie } from '@/shared/api/token/decodeAccessToken';
 import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
 import { invokeHook } from '@/shared/lib/feature';
+import { laufenderAbgleich } from '@/shared/lib/autosave/abgleich';
 import setMonatJahr from '@/shared/model/period/setMonatJahr';
 import { changeMonatTableData } from '@/shared/model/period/changeMonatJahr';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
-import { istVersionVeraltet } from '@/shared/api/FetchRetry';
 
 /**
  * Nimmt einen Jahreswechsel zurück, dessen Daten nicht geladen werden konnten: Tabellen und Storage enthalten noch das
@@ -29,7 +29,6 @@ function nimmJahreswechselZurueck(vorher: { monat: number; jahr: number }, zielJ
   const jahrInput = document.querySelector<HTMLInputElement>('#Jahr');
   if (jahrInput) jahrInput.value = String(vorher.jahr);
   buttonDisable(false);
-  if (!navigator.onLine || istVersionVeraltet()) buttonDisable(true);
   createSnackBar({
     message: `Jahr ${zielJahr} konnte nicht geladen werden.<br/>Es bleibt bei ${vorher.jahr}.`,
     status: 'warning',
@@ -50,6 +49,15 @@ export default function selectYear(monat?: number, jahr?: number): void {
   // Kein eigener Offline-Hinweis hier: `setOffline.ts` zeigt bereits eine dauerhafte,
   // globale Banner fuer die ganze Session, solange `navigator.onLine === false`.
   if (!navigator.onLine) return;
+
+  // Waehrend eines Abgleichs nach einer Offline-Phase wird erst danach gewechselt: zwei Ladevorgaenge zugleich
+  // vermischten die Jahre.
+  const abgleich = laufenderAbgleich();
+  if (abgleich) {
+    setLoading('btnAuswaehlen');
+    void abgleich.then(() => selectYear(monat, jahr));
+    return;
+  }
 
   const monatVorgegeben = Boolean(monat);
 

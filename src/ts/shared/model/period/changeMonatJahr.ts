@@ -3,7 +3,6 @@ import type { CustomHTMLTableElement } from '@/types';
 import { isRowInMonat, resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
-import { istVersionVeraltet } from '@/shared/api/FetchRetry';
 import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import setMonatJahr from './setMonatJahr';
 
@@ -31,10 +30,9 @@ export default function changeMonatJahr(event?: Event): void {
 
   if (Storage.compare<number>('Jahr', Number(jahrInput.value))) {
     buttonDisable(false);
-    // Gesperrt bleiben bei veralteter App-Version (`setVersionOutdated`, nichts liesse sich senden) und solange das
-    // neue Jahr noch laedt: die Tabellen zeigen dann noch das alte.
-    const jahrLaedt = Storage.get<boolean>('Jahreswechsel', { default: false });
-    if (!navigator.onLine || istVersionVeraltet() || jahrLaedt) buttonDisable(true);
+    // Gesperrt bleiben, solange das neue Jahr noch laedt: die Tabellen zeigen dann noch das alte. Offline und veraltete
+    // Version sperren unabhaengig davon (`globalDisableStore`).
+    if (Storage.get<boolean>('Jahreswechsel', { default: false })) buttonDisable(true);
 
     if (!Storage.compare<number>('Monat', Number(monatInput.value))) {
       const jahr = Number(jahrInput.value);
@@ -50,7 +48,7 @@ export default function changeMonatJahr(event?: Event): void {
 
   // Ausnahme statt nachtraeglichem `disabled = false`: `DBLoadingButton` liest den globalen Zustand und
   // sperrt "Auswählen" sonst beim naechsten Render wieder.
-  buttonDisable(true, navigator.onLine ? 'btnAuswaehlen' : undefined);
+  buttonDisable(true, 'btnAuswaehlen');
 }
 
 /**

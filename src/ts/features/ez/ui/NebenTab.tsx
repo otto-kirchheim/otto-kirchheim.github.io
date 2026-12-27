@@ -214,7 +214,7 @@ export function NebenTab() {
 
       <div>
         <DBStack direction="row" wrap justifyContent="center" gap="medium" className="knopfreihe knopfreihe-luft">
-          <DBButton type="button" variant="brand" icon="plus" id="btnESN" data-disabler>
+          <DBButton type="button" variant="brand" icon="plus" id="btnESN" data-disabler data-offline-ok>
             Hinzufügen
           </DBButton>
           <DBLoadingButton
@@ -224,11 +224,19 @@ export function NebenTab() {
             icon="save"
             id="btnSaveN"
             data-disabler
+            data-offline-ok
             autoSaveResources={['N']}
           >
             Speichern
           </DBLoadingButton>
-          <DBLoadingButton type="button" variant="filled" icon="download" id="btnDownloadN" data-disabler>
+          <DBLoadingButton
+            type="button"
+            variant="filled"
+            icon="download"
+            id="btnDownloadN"
+            data-disabler
+            data-offline-ok
+          >
             PDF erzeugen
           </DBLoadingButton>
         </DBStack>
