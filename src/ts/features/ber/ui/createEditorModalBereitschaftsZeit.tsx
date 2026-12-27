@@ -171,6 +171,17 @@ export default function EditorModalBereitschaftsZeit(row: CustomTable<IDatenBZ> 
       if (!row) throw new Error('Row nicht gefunden');
       const table: CustomTable<IDatenBZ> = row instanceof Row ? row.CustomTable : row;
 
+      // Wurde die Tabelle bei offenem Dialog neu geladen, gibt es die Zeile nicht mehr.
+      if (row instanceof Row && !table.rows.array.includes(row)) {
+        createSnackBar({
+          message: 'Bereitschaft<br/>Die Daten wurden neu geladen. Bitte den Dialog schließen und erneut öffnen.',
+          status: 'warning',
+          timeout: 6000,
+          fixed: true,
+        });
+        return;
+      }
+
       const values: IDatenBZ = {
         _id: row instanceof Row ? row.cells._id : undefined,
         Beginn: dayjs(form.querySelector<HTMLInputElement>('#Beginn')?.value).toISOString(),
@@ -190,8 +201,11 @@ export default function EditorModalBereitschaftsZeit(row: CustomTable<IDatenBZ> 
         return;
       }
 
-      const overlaps = getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true }).some(existing => {
-        if (values._id && existing._id === values._id) return false;
+      // Die bearbeitete Zeile per Objekt ausnehmen: ungespeichert hat sie keine `_id` und traefe sich selbst.
+      const andereZeilen = table.rows.array
+        .filter(other => other !== row && other._state !== 'deleted')
+        .map(other => other.cells);
+      const overlaps = getBereitschaftsZeitraumDaten(andereZeilen).some(existing => {
         const existingStart = dayjs(String(existing.Beginn));
         const existingEnd = dayjs(String(existing.Ende));
         return currentStart.isBefore(existingEnd) && existingStart.isBefore(currentEnd);

@@ -156,6 +156,9 @@
 // Prettier-Formatierung) wuerde zu einer leeren ersten Zeile. Umbrueche kommen nie aus dem Inhalt, also einsammeln.
 .db-button {
   white-space: normal;
+
+  // Ein zweiter schneller Klick markiert sonst die Beschriftung.
+  user-select: none;
 }
 
 // Semantik-Knoepfe: DB kennt am Knopf nur `data-variant`; `data-color` stellt die `--db-adaptive-*`-Tokens um, und `filled`

@@ -39,7 +39,8 @@ describe('createAddModalBereitschaftsZeit: Absenden', () => {
     expect(knopf.disabled).toBe(true);
 
     fertig();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    // Die Sperre von MyFormModal haelt mindestens 400 ms.
+    await new Promise(resolve => setTimeout(resolve, 450));
     expect(knopf.disabled).toBe(false);
 
     // Der Dialog ist nach Erfolg zu; die Sperre darf einen neu geoeffneten nicht blockieren.

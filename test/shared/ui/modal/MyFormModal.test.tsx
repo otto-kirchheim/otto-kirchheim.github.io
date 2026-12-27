@@ -36,7 +36,7 @@ describe('MyFormModal – Doppelklick-Schutz', () => {
     const form = renderForm(onSubmit);
 
     absenden(form);
-    await new Promise(resolve => setTimeout(resolve, 700));
+    await new Promise(resolve => setTimeout(resolve, 450));
     absenden(form);
 
     expect(onSubmit).toHaveBeenCalledTimes(2);
@@ -50,5 +50,52 @@ describe('MyFormModal – Doppelklick-Schutz', () => {
     form.dispatchEvent(zweites);
 
     expect(zweites.defaultPrevented).toBe(true);
+  });
+});
+
+describe('MyFormModal – Sperre sichtbar', () => {
+  const warte = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  const submitKnopf = (form: HTMLFormElement) => form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  it('deaktiviert den Submit-Knopf nach dem Absenden und gibt ihn mit Fokus wieder frei', async () => {
+    const form = renderForm(vi.fn());
+    const knopf = submitKnopf(form);
+    knopf.focus();
+
+    absenden(form);
+    expect(knopf.disabled).toBe(true);
+
+    await warte(450);
+    expect(knopf.disabled).toBe(false);
+    expect(document.activeElement).toBe(knopf);
+  });
+
+  it('bleibt gesperrt, solange das Anlegen laeuft', async () => {
+    let fertig: () => void = () => {};
+    const onSubmit = vi.fn(() => new Promise<void>(resolve => (fertig = resolve)));
+    const form = renderForm(onSubmit);
+
+    absenden(form);
+    await warte(450);
+    absenden(form);
+    expect(submitKnopf(form).disabled).toBe(true);
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+
+    fertig();
+    await warte(0);
+    expect(submitKnopf(form).disabled).toBe(false);
+  });
+
+  it('laesst einen Knopf in Ruhe, den React selbst sperrt (Login)', async () => {
+    const form = renderForm(vi.fn());
+    const knopf = submitKnopf(form);
+    knopf.setAttribute('data-react-loading', 'true');
+
+    absenden(form);
+    expect(knopf.disabled).toBe(false);
+    knopf.disabled = true; // Ladezustand aus dem Store
+    await warte(450);
+
+    expect(knopf.disabled).toBe(true);
   });
 });

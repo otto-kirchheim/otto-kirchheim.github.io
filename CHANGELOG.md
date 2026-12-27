@@ -2,6 +2,18 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-27 (4)
+
+### fix (Bearbeiten: falsche Überschneidung bei ungespeicherten Zeilen)
+
+- Eine noch nicht an den Server gesendete Anwesenheit oder ein Bereitschaftszeitraum ließ sich nicht bearbeiten: die
+  Zeile meldete eine Überschneidung mit sich selbst.
+
+### fix (Dialoge: Doppelklick-Sperre sichtbar)
+
+- Nach „Hinzufügen“ bzw. „Speichern“ ist der Knopf deaktiviert, bis der Eintrag angelegt ist, mindestens 0,4 s (vorher
+  0,6 s ohne Anzeige). Ein zweiter Klick markiert nicht mehr die Beschriftung.
+
 ## 2026-12-27 (3)
 
 ### fix (EWT: verknüpfte Einträge wandern mit dem Tag)

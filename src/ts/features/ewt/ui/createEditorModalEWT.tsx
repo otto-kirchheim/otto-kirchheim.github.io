@@ -244,7 +244,8 @@ export default function EditorModalEWT(row: CustomTable<IDatenEWT> | Row<IDatenE
    */
   const getFormValues = (): IDatenEWT => {
     let values: IDatenEWT = {
-      _id: rowCells?._id,
+      // Beim Absenden frisch lesen: AutoSave kann die Id erst bei offenem Dialog vergeben haben.
+      _id: row instanceof Row && row.CustomTable.rows.array.includes(row) ? row.cells._id : rowCells?._id,
       Tag: form.querySelector<HTMLInputElement>('#Tag')?.value ?? '',
       Buchungstag: '',
       Einsatzort: form.querySelector<HTMLInputElement>('#Einsatzort')?.value ?? '',
@@ -357,6 +358,17 @@ export default function EditorModalEWT(row: CustomTable<IDatenEWT> | Row<IDatenE
       if (!row) throw new Error('Row nicht gefunden');
       const table: CustomTable<IDatenEWT> = row instanceof Row ? row.CustomTable : row;
 
+      // Wurde die Tabelle bei offenem Dialog neu geladen, gibt es die Zeile nicht mehr.
+      if (row instanceof Row && !table.rows.array.includes(row)) {
+        createSnackBar({
+          message: 'EWT<br/>Die Daten wurden neu geladen. Bitte den Dialog schließen und erneut öffnen.',
+          status: 'warning',
+          timeout: 6000,
+          fixed: true,
+        });
+        return;
+      }
+
       const values: IDatenEWT = getFormValues();
 
       const zeitFehler = validateEwtZeitenReihenfolge(values);
@@ -386,8 +398,11 @@ export default function EditorModalEWT(row: CustomTable<IDatenEWT> | Row<IDatenE
       let deletedRowToReactivate: Row<IDatenEWT> | undefined;
 
       if (currentWindow) {
-        const conflictingEntry = getEwtDaten(undefined, undefined, { excludeDeleted: true }).find(existing => {
-          if (values._id && existing._id === values._id) return false;
+        // Die bearbeitete Zeile per Objekt ausnehmen: ungespeichert hat sie keine `_id` und traefe sich selbst.
+        const andereZeilen = table.rows.array
+          .filter(other => other !== row && other._state !== 'deleted')
+          .map(other => other.cells);
+        const conflictingEntry = getEwtDaten(andereZeilen).find(existing => {
           const existingWindow = getEwtWindow(existing);
           if (!existingWindow) return false;
           return currentWindow.start.isBefore(existingWindow.end) && existingWindow.start.isBefore(currentWindow.end);

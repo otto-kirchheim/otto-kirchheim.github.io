@@ -531,8 +531,6 @@ export default function createAddModalBereitschaftsZeit(): void {
       if (!table) throw new Error('tableBZ nicht gefunden');
       if (absendenLaeuft) return;
       absendenLaeuft = true;
-      const knopf = event.nativeEvent.submitter as HTMLButtonElement | null;
-      if (knopf) knopf.disabled = true;
       try {
         // `submitBereitschaftsZeiten` kann werfen (fehlende Inputs/Jahreswechsel-Inkonsistenz); das await
         // verhindert, dass sich das Modal dann trotzdem schließt.
@@ -541,7 +539,6 @@ export default function createAddModalBereitschaftsZeit(): void {
         persistBereitschaftsZeitraumTableData(table.instance);
       } finally {
         absendenLaeuft = false;
-        if (knopf) knopf.disabled = false;
       }
     };
   }

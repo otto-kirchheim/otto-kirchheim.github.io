@@ -6,8 +6,8 @@ import MyEditorFooter from '@/shared/ui/modal/MyEditorFooter';
 import MyModalHeader from '@/shared/ui/modal/MyModalHeader';
 import { DBNotification } from '@db-ux/react-core-components';
 
-/** Mindestabstand zwischen zwei Absenden desselben Formulars; ein Doppelklick liegt weit darunter. */
-const SUBMIT_SPERRE_MS = 600;
+/** Mindestdauer der Sperre nach dem Absenden; ein Doppelklick liegt darunter. */
+const SUBMIT_SPERRE_MS = 400;
 
 /**
  * Dialog mit Eingaben: ein `DBDialog` in einem `form`. Der `<dialog>` liegt im Formular, deshalb gehoeren Submit-Knoepfe in
@@ -29,23 +29,42 @@ const MyFormModal: FC<TMyModal<HTMLFormElement>> = ({
   customButtons,
   errorMessage,
 }) => {
-  const letztesAbsenden = useRef(0);
+  const gesperrt = useRef(false);
 
   /**
-   * Gibt das Absenden nur frei, wenn das letzte mindestens `SUBMIT_SPERRE_MS` zurückliegt. Ein Doppelklick auf
-   * "Hinzufügen" legte sonst zwei Einträge an (bei EWT sogar zwei verschiedene Tage, weil der Tag nach dem ersten
-   * Eintrag weiterspringt).
+   * Gibt das Absenden nur frei, wenn das vorige fertig ist und mindestens `SUBMIT_SPERRE_MS` zurückliegt; solange
+   * sind die Submit-Knöpfe deaktiviert. Ein Doppelklick auf "Hinzufügen" legte sonst zwei Einträge an (bei EWT sogar
+   * zwei verschiedene Tage, weil der Tag nach dem ersten Eintrag weiterspringt).
    *
    * @param event - Submit-Event des Formulars.
    */
   const absenden: typeof onSubmit = event => {
-    const jetzt = Date.now();
-    if (jetzt - letztesAbsenden.current < SUBMIT_SPERRE_MS) {
+    if (gesperrt.current) {
       event.preventDefault();
       return;
     }
-    letztesAbsenden.current = jetzt;
-    onSubmit(event);
+    gesperrt.current = true;
+    // `DBLoadingButton` (Login) bleibt aussen vor: React verwaltet sein `disabled`, ein Freigeben hier wuerde den
+    // Ladezustand aushebeln.
+    const knoepfe = [
+      ...event.currentTarget.querySelectorAll<HTMLButtonElement>('button[type="submit"]:not([data-react-loading])'),
+    ].filter(knopf => !knopf.disabled);
+    const fokussiert = knoepfe.find(knopf => knopf === document.activeElement);
+    for (const knopf of knoepfe) knopf.disabled = true;
+
+    const mindestzeit = new Promise(resolve => setTimeout(resolve, SUBMIT_SPERRE_MS));
+    let ergebnis: unknown;
+    try {
+      ergebnis = onSubmit(event) as unknown;
+    } finally {
+      void Promise.all([ergebnis, mindestzeit]).finally(() => {
+        gesperrt.current = false;
+        for (const knopf of knoepfe) knopf.disabled = false;
+        // Deaktivieren nimmt dem Knopf den Fokus; nur zurueckgeben, wenn er nicht inzwischen woanders ist.
+        const aktiv = document.activeElement;
+        if (fokussiert && (!aktiv || aktiv === document.body || aktiv.tagName === 'DIALOG')) fokussiert.focus();
+      });
+    }
   };
 
   return (

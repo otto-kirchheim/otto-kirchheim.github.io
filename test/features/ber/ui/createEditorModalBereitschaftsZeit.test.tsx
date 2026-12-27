@@ -114,7 +114,7 @@ describe('EditorModalBereitschaftsZeit', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     vi.clearAllMocks();
-    getBereitschaftsZeitraumDatenMock.mockReturnValue([]);
+    getBereitschaftsZeitraumDatenMock.mockImplementation((data?: IDatenBZ[]) => data ?? []);
     storageGetMock.mockImplementation((key: string) => (key === 'Jahr' ? 2025 : 6));
   });
 
@@ -208,10 +208,9 @@ describe('EditorModalBereitschaftsZeit', () => {
     });
 
     it('bricht ab und zeigt eine Warnung bei Überschneidung mit einem bestehenden Zeitraum', () => {
-      getBereitschaftsZeitraumDatenMock.mockReturnValue([
+      const table = makeTable([
         { _id: 'existing', Beginn: '2025-06-11T06:00:00.000Z', Ende: '2025-06-11T10:00:00.000Z', Pause: 0 },
       ]);
-      const table = makeTable([]);
       setupShowModalMock();
       EditorModalBereitschaftsZeit(table, 'Hinzufügen');
       const form = getForm();
@@ -222,12 +221,43 @@ describe('EditorModalBereitschaftsZeit', () => {
       expect(createSnackBarMock).toHaveBeenCalledWith(
         expect.objectContaining({ message: expect.stringContaining('dürfen sich nicht überschneiden') }),
       );
-      expect(table.rows.array.length).toBe(0);
+      expect(table.rows.array.length).toBe(1);
+    });
+
+    it('meldet bei einer noch nicht gespeicherten Zeile keine Überschneidung mit sich selbst', () => {
+      const table = makeTable([
+        { Beginn: '2025-06-10T08:00:00.000Z', Ende: '2025-06-10T16:00:00.000Z', Pause: 30 } as IDatenBZ,
+      ]);
+      // Ohne uebergebene Zeilen liefert der Getter den Storage: darin liegt die bearbeitete Zeile selbst.
+      getBereitschaftsZeitraumDatenMock.mockImplementation((data?: IDatenBZ[]) => data ?? [table.rows.array[0].cells]);
+      setupShowModalMock();
+      EditorModalBereitschaftsZeit(table.rows.array[0], 'Bearbeiten');
+      setFormValues(getForm(), '2025-06-10T08:00', '2025-06-10T16:00', '45');
+
+      getSubmit()({ preventDefault: vi.fn() } as unknown as Event);
+
+      expect(createSnackBarMock).not.toHaveBeenCalled();
+      expect(hideMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('meldet statt zu werfen, wenn die Tabelle bei offenem Dialog neu geladen wurde', () => {
+      const zeile = { Beginn: '2025-06-10T08:00:00.000Z', Ende: '2025-06-10T16:00:00.000Z', Pause: 30 } as IDatenBZ;
+      const table = makeTable([zeile]);
+      setupShowModalMock();
+      EditorModalBereitschaftsZeit(table.rows.array[0], 'Bearbeiten');
+      setFormValues(getForm(), '2025-06-10T08:00', '2025-06-10T16:00', '45');
+      table.rows.load([zeile]);
+
+      getSubmit()({ preventDefault: vi.fn() } as unknown as Event);
+
+      expect(createSnackBarMock).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('neu geladen') }),
+      );
+      expect(hideMock).not.toHaveBeenCalled();
     });
 
     it('ignoriert die eigene Zeile bei der Überschneidungsprüfung (Bearbeiten ohne Zeitänderung)', () => {
       const existing = { _id: 'bz1', Beginn: '2025-06-10T08:00:00.000Z', Ende: '2025-06-10T16:00:00.000Z', Pause: 30 };
-      getBereitschaftsZeitraumDatenMock.mockReturnValue([existing]);
       const table = makeTable([existing as IDatenBZ]);
       const row = table.rows.array[0];
       setupShowModalMock();

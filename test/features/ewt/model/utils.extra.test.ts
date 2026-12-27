@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 
 import '@/app/features';
 import { createCustomTable } from '@/shared/ui/custom-table/CustomTable';
-import type { CustomTable } from '@/shared/ui/custom-table/CustomTable';
+import type { CustomTable, Row } from '@/shared/ui/custom-table/CustomTable';
 import type { IDatenEWT, IVorgabenU } from '@/shared/types';
 import EditorModalEWT from '@/features/ewt/ui/createEditorModalEWT';
 import calculateBuchungstagEwt from '@/features/ewt/model/calculateBuchungstagEwt';
@@ -400,64 +400,75 @@ describe('EWT utils extra', () => {
     expect(existingRow.cells.Tag).toBe('2026-03-15');
   });
 
-  it('zeigt eine Warnung bei Zeitüberschneidung mit einem anderen EWT-Eintrag und bricht den Submit ab', () => {
+  const tagesschicht = (werte: Partial<IDatenEWT> = {}): IDatenEWT => ({
+    ...createRow(12),
+    Tag: '2026-03-12',
+    Einsatzort: 'Fulda',
+    Schicht: 'T',
+    abWE: '06:30',
+    ab1E: '07:10',
+    anEE: '07:20',
+    beginE: '07:00',
+    endeE: '15:00',
+    abEE: '14:40',
+    an1E: '14:50',
+    anWE: '15:30',
+    berechnen: false,
+    ...werte,
+  });
+
+  function bearbeiteUndSpeichere(rows: IDatenEWT[], waehrendOffen?: (row: Row<IDatenEWT>) => void): Row<IDatenEWT> {
     Storage.set('VorgabenU', createVorgabenU());
     Storage.set('VorgabenGeld', { 1: {}, 3: {} } as never);
     Storage.set('Benutzer', { id: 'user-1' } as never);
-    Storage.set('dataE', [
-      {
-        _id: 'other-entry',
-        Tag: '2026-03-12',
-        Buchungstag: '2026-03-12',
-        Einsatzort: 'Fulda',
-        Schicht: 'T',
-        abWE: '06:30',
-        ab1E: '07:10',
-        anEE: '07:20',
-        beginE: '08:00',
-        endeE: '16:00',
-        abEE: '15:00',
-        an1E: '15:10',
-        anWE: '16:30',
-        berechnen: false,
-      },
-    ] as never);
+    Storage.set('dataE', rows as never);
 
-    const table = createEditorTable([
-      {
-        ...createRow(12),
-        Tag: '2026-03-12',
-        Einsatzort: 'Fulda',
-        Schicht: 'T',
-        abWE: '06:30',
-        ab1E: '07:10',
-        anEE: '07:20',
-        beginE: '07:00',
-        endeE: '15:00',
-        abEE: '14:40',
-        an1E: '14:50',
-        anWE: '15:30',
-        berechnen: false,
-        _id: 'row-editing',
-      },
-    ]);
-    const existingRow = table.rows.array[0];
-    if (!existingRow) throw new Error('row not found');
-
-    EditorModalEWT(existingRow, 'EWT bearbeiten');
+    const table = createEditorTable(rows);
+    const row = table.rows.array[0];
+    if (!row) throw new Error('row not found');
+    EditorModalEWT(row, 'EWT bearbeiten');
+    waehrendOffen?.(row);
 
     const form = document.querySelector<HTMLFormElement>('#modal form');
     if (!form) throw new Error('form not found');
-
     form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    return row;
+  }
+
+  const ueberschneidung = expect.objectContaining({ message: expect.stringContaining('Zeitüberschneidung') });
+
+  it('zeigt eine Warnung bei Zeitüberschneidung mit einem anderen EWT-Eintrag und bricht den Submit ab', () => {
+    const andere = tagesschicht({ beginE: '08:00', endeE: '16:00' });
+
+    bearbeiteUndSpeichere([tagesschicht(), andere]);
+
+    expect(createSnackBarMock).toHaveBeenCalledWith(ueberschneidung);
+  });
+
+  it('meldet bei einer noch nicht gespeicherten Zeile keine Ueberschneidung mit sich selbst', () => {
+    bearbeiteUndSpeichere([tagesschicht()]);
+
+    expect(createSnackBarMock).not.toHaveBeenCalledWith(ueberschneidung);
+  });
+
+  it('behaelt eine Id, die erst bei offenem Dialog vergeben wurde', () => {
+    const row = bearbeiteUndSpeichere([tagesschicht()], offen => {
+      offen.cells = { ...offen.cells, _id: 'neu-vom-server' };
+      offen._id = 'neu-vom-server';
+    });
+
+    expect(createSnackBarMock).not.toHaveBeenCalledWith(ueberschneidung);
+    expect(row.cells._id).toBe('neu-vom-server');
+    expect(Storage.get<IDatenEWT[]>('dataE', true)[0]?._id).toBe('neu-vom-server');
+  });
+
+  it('meldet statt zu werfen, wenn die Tabelle bei offenem Dialog neu geladen wurde', () => {
+    bearbeiteUndSpeichere([tagesschicht()], offen => offen.CustomTable.rows.load([tagesschicht()]));
 
     expect(createSnackBarMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        message: expect.stringContaining('Zeitüberschneidung'),
-        status: 'warning',
-      }),
+      expect.objectContaining({ message: expect.stringContaining('neu geladen') }),
     );
-    expect(existingRow.cells.Tag).toBe('2026-03-12');
+    expect(createSnackBarMock).not.toHaveBeenCalledWith(ueberschneidung);
   });
 
   it('erkennt einen identischen Eintrag beim Speichern und verhindert das Duplizieren', () => {
