@@ -190,7 +190,9 @@ export function validateZulagenMonatsgrenze<TRow extends { _state?: string; cell
         inKategorie(new Set([...andere, ...neueCodes]), category).length > ZULAGEN_CATEGORY_MAX_SELECTIONS[category],
     )
     .map(category => {
-      const benutzt = inKategorie(andere, category).sort().join(', ');
+      // Auch was die bearbeitete Zeile schon hatte und behält, ist im Monat benutzt.
+      const belegt = new Set([...andere, ...neueCodes.filter(code => bisher.has(code))]);
+      const benutzt = inKategorie(belegt, category).sort().join(', ');
       return `${KATEGORIE_NAMEN[category]}: höchstens ${ZULAGEN_CATEGORY_MAX_SELECTIONS[category]} verschiedene je Monat. Schon benutzt: ${benutzt || 'keine'}.`;
     });
 }

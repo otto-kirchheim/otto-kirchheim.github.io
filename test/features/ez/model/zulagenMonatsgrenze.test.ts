@@ -42,7 +42,10 @@ describe('validateZulagenMonatsgrenze', () => {
     const bearbeitet = zeile('02.03.2026', [c7]);
     const rows = [zeile('01.03.2026', sieben.slice(0, 6)), bearbeitet];
 
-    expect(validateZulagenMonatsgrenze(rows, eintrag('02.03.2026', c7, c8), bearbeitet)).toHaveLength(1);
+    const fehler = validateZulagenMonatsgrenze(rows, eintrag('02.03.2026', c7, c8), bearbeitet);
+    expect(fehler).toHaveLength(1);
+    for (const code of sieben) expect(fehler[0]).toContain(code);
+    expect(fehler[0]).not.toContain(c8);
     expect(validateZulagenMonatsgrenze(rows, eintrag('02.03.2026', c8), bearbeitet)).toEqual([]);
   });
 
