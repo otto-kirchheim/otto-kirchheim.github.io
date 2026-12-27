@@ -21,6 +21,7 @@ import { hasConflictingLre1, hasLre12TooClose, hasOverlap } from './bereitschaft
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomHTMLTableElement, IDatenBE, IDatenBZ } from '@/types';
 import { default as Storage } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
 import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
 import dayjs from '@/shared/lib/date/configDayjs';
@@ -231,10 +232,16 @@ function handleNone(
  *
  * @param grenze - 01.01. 00:00 des Folgejahres.
  * @param einsatzEnd - Ende des Einsatzes.
+ * @param derselbeBenutzer - Prüfung aus `merkeBenutzer`; nach einem Benutzerwechsel wird nichts angelegt.
  * @throws {Error} Wenn ein Januar-Zeitraum nur teilweise passt oder der Server ablehnt.
  */
-async function legeJanuarBzAn(grenze: ReturnType<typeof dayjs>, einsatzEnd: ReturnType<typeof dayjs>): Promise<void> {
+async function legeJanuarBzAn(
+  grenze: ReturnType<typeof dayjs>,
+  einsatzEnd: ReturnType<typeof dayjs>,
+  derselbeBenutzer: () => boolean,
+): Promise<void> {
   const januar = await ladeJanuarBz(grenze.year());
+  if (!derselbeBenutzer()) return;
   const passend = januar.filter(
     bz => dayjs(String(bz.Beginn)).isBefore(einsatzEnd) && dayjs(String(bz.Ende)).isAfter(grenze),
   );
@@ -256,7 +263,8 @@ async function legeJanuarBzAn(grenze: ReturnType<typeof dayjs>, einsatzEnd: Retu
  * @param $modal - Modal mit den Eingabefeldern (`#Datum`, `#SAPNR`, `#ZeitVon`, `#ZeitBis`, `#LRE`, `#privatkm`, `#berZeit`).
  * @param tableBE - BE-Tabellenelement, dem der Einsatz hinzugefügt wird.
  * @param tableBZ - BZ-Tabellenelement (für automatisch angelegte/angepasste Zeiträume).
- * @returns `true`, wenn der Einsatz hinzugefügt wurde; `false` nach einer Validierungs-Snackbar.
+ * @returns `true`, wenn der Einsatz hinzugefügt wurde; `false` nach einer Validierungs-Snackbar oder wenn
+ * währenddessen abgemeldet bzw. der Benutzer gewechselt wurde.
  * @throws {Error} Wenn ein Eingabefeld fehlt oder der LRE-Wert unbekannt ist.
  */
 export default async function submitBereitschaftsEinsatz(
@@ -265,6 +273,12 @@ export default async function submitBereitschaftsEinsatz(
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
 ): Promise<boolean> {
   setLoading('btnESE');
+  const derselbeBenutzer = merkeBenutzer();
+  /** Abgemeldet oder Benutzer gewechselt: beendet den Lade-Zustand, ohne etwas zu schreiben. */
+  const verwerfen = (): false => {
+    clearLoading('btnESE');
+    return false;
+  };
 
   const datumInput = $modal.querySelector<HTMLInputElement>('#Datum');
   const sapnrInput = $modal.querySelector<HTMLInputElement>('#SAPNR');
@@ -305,6 +319,7 @@ export default async function submitBereitschaftsEinsatz(
     console.error(error);
     return failWith('Die Zeiträume des Folgejahres konnten nicht geladen werden (offline?).', 'error');
   }
+  if (!derselbeBenutzer()) return verwerfen();
 
   if (coverage.kind !== 'complete') {
     if (!berZeit) return failWith(COVERAGE_WARNING[coverage.kind], 'warning', 5000);
@@ -322,7 +337,8 @@ export default async function submitBereitschaftsEinsatz(
       // Über Silvester: Januar-Anteil direkt auf dem Server, lokal nur noch bis zum Jahreswechsel.
       if (reichtInsFolgejahr(einsatzStart, einsatzEnd)) {
         lokalesEnde = einsatzEnd.startOf('year');
-        await legeJanuarBzAn(lokalesEnde, einsatzEnd);
+        await legeJanuarBzAn(lokalesEnde, einsatzEnd, derselbeBenutzer);
+        if (!derselbeBenutzer()) return verwerfen();
         lokal = classifyBzCoverage(
           getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }),
           einsatzStart,
@@ -338,6 +354,8 @@ export default async function submitBereitschaftsEinsatz(
       if (needsBeFlush) await flushResource('BE');
       coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
     } catch (error) {
+      // Der gemerkte Stand gehört dem vorherigen Benutzer.
+      if (!derselbeBenutzer()) return verwerfen();
       Storage.set('dataBZ', savedData);
       Storage.set('dataBE', savedBeData);
       reloadBzTable(tableBZ, monat);
@@ -347,6 +365,7 @@ export default async function submitBereitschaftsEinsatz(
         'error',
       );
     }
+    if (!derselbeBenutzer()) return verwerfen();
   }
 
   if (coverage.kind !== 'complete') return failWith(COVERAGE_FINAL_WARNING[coverage.kind], 'warning', 5000);

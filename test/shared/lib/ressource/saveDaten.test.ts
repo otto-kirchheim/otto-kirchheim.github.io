@@ -159,6 +159,16 @@ describe('saveDaten', () => {
     expect(mockClearLoading).toHaveBeenCalledWith('btnSaveEinstellungen');
   });
 
+  it('passt nach einem Abmelden während des Sendens keine Tabs mehr an', async () => {
+    Storage.set('Benutzer', 'alt');
+    mockFlushAll.mockImplementation(async () => localStorage.clear());
+
+    await saveDaten(button);
+
+    expect(mockSyncFeatureTabs).not.toHaveBeenCalled();
+    expect(mockUpdateMyProfile).not.toHaveBeenCalled();
+  });
+
   it('gleicht vor dem Senden ab', async () => {
     const reihenfolge: string[] = [];
     mockOffline.synchronisiere.mockImplementation(async () => {

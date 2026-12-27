@@ -70,6 +70,18 @@ describe('submitBereitschaftsZeiten: Jahreswechsel mit echter Berechnung', () =>
     expect(kollisionen).toEqual([]);
   });
 
+  it('sendet nach einem Benutzerwechsel während des Ladens nichts', async () => {
+    apiLoadYearMock.mockImplementation(async () => {
+      Storage.set('actAsUserId', 'anderer');
+      return { data: [] };
+    });
+
+    await eintragen('2027-01-07');
+
+    expect(apiBulkMock).not.toHaveBeenCalled();
+    expect(Storage.get<IDatenBZ[]>('dataBZ', true)).toEqual([]);
+  });
+
   it('derselbe Zeitraum ein zweites Mal sendet nichts an den Server', async () => {
     apiLoadYearMock.mockResolvedValue({ data: [] });
     await eintragen('2027-01-07');

@@ -188,6 +188,8 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
     }
     // 2. Alle ausstehenden Tabellen-Änderungen sofort senden – auch bei Einstellungs-Fehler
     await flushAll();
+    // Abgemeldet oder Benutzer gewechselt: das gesammelte Profil gehoert dem vorherigen.
+    if (!derselbeBenutzer()) return;
 
     // Bei Race-Condition: Falls ein Ressourcen-Status nach dem Flush schon wieder auf idle
     // gesetzt wurde, obwohl vorher Änderungen vorhanden waren, saved nachholen.
@@ -202,8 +204,6 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
     //     Tabellen-Daten durch flushAll() (oben) bereits geflusht sind (sonst würde ein Unmount die
     //     betroffene Tabelle aus dem DOM entfernen, bevor ihre Änderungen gesendet wurden).
     await zeigeTabs(previousUserData, userData);
-
-    // Abgemeldet oder Benutzer gewechselt: das gesammelte Profil gehoert dem vorherigen.
     if (!derselbeBenutzer()) return;
 
     // 3. Profil nur bei Änderungen speichern

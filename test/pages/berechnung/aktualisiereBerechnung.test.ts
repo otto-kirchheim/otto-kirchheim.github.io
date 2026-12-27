@@ -22,6 +22,14 @@ describe('aktualisiereBerechnung', () => {
     vi.clearAllMocks();
   });
 
+  it('schreibt nichts, wenn waehrend des Ladens der Benutzer gewechselt wurde', async () => {
+    const lauf = aktualisiereBerechnung({ BZ: [], BE: [], EWT: [], N: [], EA: [] });
+    Storage.set('actAsUserId', 'anderer');
+
+    expect(await lauf).toEqual({} as IVorgabenBerechnung);
+    expect(Storage.get('datenBerechnung')).toEqual({});
+  });
+
   it('returns empty Berechnung for empty data', async () => {
     const result = await aktualisiereBerechnung({ BZ: [], BE: [], EWT: [], N: [], EA: [] });
 

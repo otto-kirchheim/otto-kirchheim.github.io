@@ -85,6 +85,32 @@ describe('generatePDF utility', () => {
     mockLadeUndErzeugePdf.mockResolvedValue(new Uint8Array([1, 2, 3]));
   });
 
+  it('fragt nach einem Abmelden beim Signaturdialog nichts mehr ab und lädt nichts herunter', async () => {
+    Storage.set('Benutzer', 'alt');
+    mockSignaturDialog.mockImplementation(async () => {
+      localStorage.clear();
+      return { digital: false };
+    });
+
+    await generatePDF(button, 'B');
+
+    expect(mockLadeUndErzeugePdf).not.toHaveBeenCalled();
+    expect(saveAs).not.toHaveBeenCalled();
+    expect(mockClearLoading).toHaveBeenCalledWith('btnDownloadB');
+  });
+
+  it('lädt das PDF nach einem Benutzerwechsel während der Erzeugung nicht herunter', async () => {
+    mockLadeUndErzeugePdf.mockImplementation(async () => {
+      Storage.set('actAsUserId', 'anderer');
+      return new Uint8Array([1]);
+    });
+
+    await generatePDF(button, 'B');
+
+    expect(mockLadeUndErzeugePdf).toHaveBeenCalled();
+    expect(saveAs).not.toHaveBeenCalled();
+  });
+
   it('should return early if button is null', async () => {
     await generatePDF(null, 'B');
     expect(mockSetLoading).not.toHaveBeenCalled();

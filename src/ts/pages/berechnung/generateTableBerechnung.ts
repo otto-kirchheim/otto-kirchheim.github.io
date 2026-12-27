@@ -1,6 +1,7 @@
 import type { IVorgabenBerechnung, IVorgabenGeld, IVorgabenU } from '@/types';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import calculateBerechnungRows from './calculateBerechnungRows';
 import { mountBerechnungMobileCards, mountBerechnungTableRows } from './ui/mountBerechnung';
 import { wendeMonatsFensterAn } from './berechnungMonatsFenster';
@@ -19,7 +20,9 @@ export default async function generateTableBerechnung(
 ): Promise<void> {
   if (datenBerechnung === true) return clearLoading('btnNeuBerech');
 
+  const derselbeBenutzer = merkeBenutzer();
   const teile = await ladeBerechnungsTeile();
+  if (!derselbeBenutzer()) return;
 
   const vorgabenU = Storage.get<IVorgabenU>('VorgabenU', { check: true });
   const tarifKraft = vorgabenU.Pers.TB;

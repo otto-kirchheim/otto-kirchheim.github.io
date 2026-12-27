@@ -3,6 +3,7 @@ import { default as normalizeResourceRows } from '@/shared/lib/ressource/normali
 import { type ResourceKind, resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import Storage from '@/shared/lib/storage/Storage';
 import type { TStorageData } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import generateTableBerechnung from './generateTableBerechnung';
 import { ladeBerechnungsTeile } from './ladeBerechnungsTeile';
 
@@ -16,7 +17,10 @@ import { ladeBerechnungsTeile } from './ladeBerechnungsTeile';
 export default async function aktualisiereBerechnung(
   daten?: Partial<Record<ResourceKind, unknown>>,
 ): Promise<IVorgabenBerechnung> {
+  const derselbeBenutzer = merkeBenutzer();
   const teile = await ladeBerechnungsTeile();
+  // Abgemeldet oder Benutzer gewechselt: die uebergebenen Zeilen gehoeren dem vorherigen.
+  if (!derselbeBenutzer()) return {} as IVorgabenBerechnung;
 
   const rows: Record<string, unknown[]> = {};
   for (const resource of resourceDefs()) {

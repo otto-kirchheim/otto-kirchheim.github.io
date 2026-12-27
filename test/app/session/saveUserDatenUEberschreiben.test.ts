@@ -270,4 +270,24 @@ describe('overwriteUserDaten', () => {
     expect(syncFeatureTabsMock).toHaveBeenCalledWith(['ewt']);
     expect(document.querySelector('#Willkommen')!.textContent).toBe('Hallo, Server.');
   });
+
+  it('schreibt nichts mehr, wenn waehrenddessen der Benutzer gewechselt wurde', async () => {
+    let actAs = '';
+    const dataServer = { vorgabenU: { Pers: { Vorname: 'Fremd' } }, BZ: [] };
+    storageGetMock.mockImplementation((key: string) => {
+      if (key === 'dataServer') return { ...dataServer };
+      if (key === 'actAsUserId') return actAs;
+      return key === 'Monat' ? 3 : '';
+    });
+    generateEingabeMaskeEinstellungenMock.mockImplementation(async () => {
+      actAs = 'anderer';
+    });
+
+    await overwriteUserDaten();
+
+    expect(storageSetMock).not.toHaveBeenCalledWith('dataBZ', expect.anything());
+    expect(publishDataChangedMock).not.toHaveBeenCalled();
+    storageGetMock.mockReset();
+    generateEingabeMaskeEinstellungenMock.mockReset();
+  });
 });

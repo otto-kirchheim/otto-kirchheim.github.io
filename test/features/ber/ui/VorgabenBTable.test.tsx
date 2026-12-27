@@ -274,6 +274,28 @@ describe('VorgabenBTable', () => {
         expect(storageSetMock).toHaveBeenCalledWith('VorgabenUOffen', 0);
       });
 
+      it('verwirft das Template nach einem Benutzerwechsel', async () => {
+        let benutzer = 'alt';
+        storageCheckMock.mockReturnValue(true);
+        storageGetMock.mockImplementation((key: string) =>
+          key === 'Benutzer' ? benutzer : { Pers: { ErsteTkgSt: 'MUC' } },
+        );
+        apiFetchMock.mockImplementation(async () => {
+          benutzer = 'neu';
+          return { template: { VorgabenB: [{ key: 'a', value: baseRow({ Name: 'A' }) }] } };
+        });
+
+        const el = container();
+        render(<VorgabenBTable />, el);
+        click(customButton(el));
+        await new Promise(r => setTimeout(r, 0));
+        await new Promise(r => setTimeout(r, 0));
+
+        expect(saveEinstellungenMock).not.toHaveBeenCalled();
+        expect(el.querySelector('#tableVE tbody')?.textContent).not.toContain('A');
+        storageGetMock.mockReset();
+      });
+
       it('fällt auf das "muster"-Template zurück, wenn das Code-Template leer ist', async () => {
         storageCheckMock.mockReturnValue(true);
         storageGetMock.mockReturnValue({ Pers: { ErsteTkgSt: 'XYZ' } });

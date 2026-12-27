@@ -11,6 +11,7 @@ import MySelect from '@/shared/ui/form/MySelect';
 import showModal, { schliesseModal } from '@/shared/ui/modal/showModal';
 import type { CustomHTMLDivElement, CustomHTMLTableElement, IDatenBZ, IVorgabenU, IVorgabenUvorgabenB } from '@/types';
 import { default as Storage } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import {
@@ -531,12 +532,14 @@ export default function createAddModalBereitschaftsZeit(): void {
       if (!table) throw new Error('tableBZ nicht gefunden');
       if (absendenLaeuft) return;
       absendenLaeuft = true;
+      const derselbeBenutzer = merkeBenutzer();
       try {
         // `submitBereitschaftsZeiten` kann werfen (fehlende Inputs/Jahreswechsel-Inkonsistenz); das await
         // verhindert, dass sich das Modal dann trotzdem schließt.
         await submitBereitschaftsZeiten(modal, table);
         schliesseModal();
-        persistBereitschaftsZeitraumTableData(table.instance);
+        // Nach Abmelden oder Benutzerwechsel gehört die Tabelle nicht mehr zu diesem Submit.
+        if (derselbeBenutzer()) persistBereitschaftsZeitraumTableData(table.instance);
       } finally {
         absendenLaeuft = false;
       }

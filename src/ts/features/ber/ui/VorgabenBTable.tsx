@@ -5,6 +5,7 @@ import { asAnyTable, useCustomTableState } from '@/shared/ui/custom-table/Custom
 import CustomTableView from '@/shared/ui/custom-table/CustomTableView';
 import type { CustomHTMLTableElement, IVorgabenU, IVorgabenUvorgabenB } from '@/types';
 import { default as Storage } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
 import EditorModalVE from './createEditorModalVE';
 import ShowModalVE from './createShowModalVE';
@@ -207,8 +208,10 @@ export default function VorgabenBTable() {
             const code = Storage.check('VorgabenU')
               ? Storage.get<IVorgabenU>('VorgabenU', true).Pers.ErsteTkgSt.toLowerCase()
               : '';
+            const derselbeBenutzer = merkeBenutzer();
             let vorgabenB = code ? await fetchTemplateVorgabenB(code) : null;
             if (!vorgabenB) vorgabenB = await fetchTemplateVorgabenB('muster');
+            if (!derselbeBenutzer()) return;
             ftVE.rows.load(vorgabenB ?? Object.values(BereitschaftsEinsatzZeiträume));
             const standVorEingabe = Storage.getTimestamp('VorgabenU');
             invokeHook('pre-save:settings');

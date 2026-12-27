@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
-const { submitMock } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
+const { submitMock, persistMock } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   submitMock: vi.fn(),
+  persistMock: vi.fn(),
 }));
 
 vi.mock('@/features/ber/model/submitBereitschaftsZeiten', () => ({ default: submitMock }));
-vi.mock('@/shared/lib/ressource/persistTableData', () => ({ default: vi.fn() }));
+vi.mock('@/shared/lib/ressource/persistTableData', () => ({ default: persistMock }));
 
 import { createAddModalBereitschaftsZeit } from '@/features/ber/ui';
 import Storage from '@/shared/lib/storage/Storage';
@@ -52,5 +53,19 @@ describe('createAddModalBereitschaftsZeit: Absenden', () => {
     expect(submitMock).toHaveBeenCalledTimes(2);
     fertig();
     await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  it('speichert die Tabelle nach einem Abmelden während des Submits nicht', async () => {
+    Storage.set('Benutzer', 'alt');
+    submitMock.mockImplementation(async () => Storage.clear());
+    createAddModalBereitschaftsZeit();
+    const form = document.querySelector<HTMLFormElement>('form')!;
+    form.checkValidity = () => true;
+
+    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(submitMock).toHaveBeenCalledTimes(1);
+    expect(persistMock).not.toHaveBeenCalled();
   });
 });

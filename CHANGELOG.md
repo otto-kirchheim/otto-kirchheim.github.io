@@ -19,8 +19,8 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
 - Die Sperre bei veralteter App-Version blieb nach einem Speichern oder nach Wieder-online nicht bestehen.
 - „Speichern“ während eines laufenden AutoSave konnte dieselben Einträge ein zweites Mal senden.
 - Admin: Beim Wechsel des Benutzers gingen ungespeicherte Änderungen ohne Rückfrage verloren.
-- Spät eintreffende Antworten nach Abmelden oder Benutzerwechsel werden verworfen statt beim nächsten Benutzer zu
-  landen.
+- Spät eintreffende Antworten und noch laufende Vorgänge (z. B. PDF-Erzeugung oder das Absenden eines Dialogs) werden
+  nach Abmelden oder Benutzerwechsel verworfen statt beim nächsten Benutzer zu landen.
 - Jahreswechsel und Abmelden: ungespeicherte Einträge werden vorher gesendet statt verworfen; was sich nicht speichern
   lässt, entscheidet der Benutzer. Scheitert das Laden eines Jahres, bleibt die App beim bisherigen Jahr.
 - Einstellungen kamen teils nicht beim Server an (nach fehlgeschlagenem Speichern, nach dem Bereitschafts-Dialog, nach

@@ -106,6 +106,8 @@ vi.mock('@/shared/lib/autosave/autoSave', () => ({
   cancelAllPending: cancelAllPendingMock,
   scheduleAutoSave: scheduleAutoSaveMock,
   markResourcesIdle: vi.fn(),
+  hasPendingTableChanges: vi.fn().mockReturnValue(false),
+  getResourceStatus: vi.fn().mockReturnValue({ status: 'idle' }),
 }));
 
 import '@/app/features';
@@ -221,6 +223,30 @@ describe('loadUserDaten', () => {
     expect(storageSetMock).not.toHaveBeenCalled();
     expect(storageSetWithTimestampMock).not.toHaveBeenCalled();
     expect(createSnackBarMock).not.toHaveBeenCalled();
+    storageGetMock.mockReset();
+  });
+
+  it.each([
+    ['beim Befuellen der Einstellungen', generateEingabeMaskeEinstellungenMock, false],
+    ['beim Aufbau der Tabs', updateTabVisibilityMock, true],
+  ])('zeigt nach einem Abmelden %s nichts mehr vom vorherigen Benutzer', async (_wann, schritt, tabsAktualisiert) => {
+    let benutzer = 'alt';
+    storageCheckMock.mockReturnValue(false);
+    storageGetMock.mockImplementation((key: string) => (key === 'Benutzer' ? benutzer : undefined));
+    loadAllYearDataMock.mockResolvedValue({
+      vorgabenU: { Pers: { Vorname: 'Otto' }, Einstellungen: { aktivierteTabs: [] } },
+      datenGeld: {},
+      timestamps: {},
+    });
+    schritt.mockImplementationOnce(() => {
+      benutzer = '';
+    });
+
+    expect(await loadUserDaten(3, 2026)).toBe(true);
+
+    expect(updateTabVisibilityMock).toHaveBeenCalledTimes(tabsAktualisiert ? 1 : 0);
+    expect(createSnackBarMock).not.toHaveBeenCalled();
+    expect(isNavigationSichtbar()).toBe(false);
     storageGetMock.mockReset();
   });
 

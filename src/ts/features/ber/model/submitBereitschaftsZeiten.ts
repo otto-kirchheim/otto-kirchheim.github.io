@@ -8,6 +8,7 @@ import mergeSchichtenOverrides from './mergeSchichtenOverrides';
 import { getBereitschaftRuntimeOverrides } from './bereitschaftRuntimeOverrides';
 import { default as normalizeResourceRows } from '@/shared/lib/ressource/normalizeResourceRows';
 import { default as Storage } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading';
 import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
 import { default as tableToArray } from '@/shared/lib/ressource/tableToArray';
@@ -48,6 +49,7 @@ export default async function submitBereitschaftsZeiten(
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
 ): Promise<void> {
   setLoading('btnESZ');
+  const derselbeBenutzer = merkeBenutzer();
 
   const bAInput = modal.querySelector<HTMLInputElement>('#bA');
   const bATInput = modal.querySelector<HTMLInputElement>('#bAT');
@@ -210,6 +212,11 @@ export default async function submitBereitschaftsZeiten(
           text: 'ohne wechsel fortsetzten?',
           /** Berechnet nur bis zum Monatswechsel (ohne Folgemonat) und übernimmt das Ergebnis in Storage und Tabelle. */
           function: () => {
+            // Die Meldung bleibt stehen: nach Abmelden oder Benutzerwechsel nichts mehr übernehmen.
+            if (!derselbeBenutzer()) {
+              clearLoading('btnESZ');
+              return;
+            }
             if (!currentMonatRows) throw new Error('Fehler bei Datenermittlung');
             monatData = calculateBereitschaftsZeiten(
               bereitschaftsAnfang,
@@ -296,6 +303,10 @@ export default async function submitBereitschaftsZeiten(
     if (jahr !== jahr2) {
       try {
         const { data: respondedBzRows } = await bereitschaftszeitraumApi.loadYear(jahr2);
+        if (!derselbeBenutzer()) {
+          clearLoading('btnESZ');
+          return;
+        }
         const zeilenFolgemonat = respondedBzRows.filter(item => getMonatFromBZ(item) === monat2 + 1);
         // Stand vor der Berechnung merken: `calculateBereitschaftsZeiten` passt vorhandene Zeilen direkt an.
         const standVorher = new Map(zeilenFolgemonat.map(row => [row._id, zeitraumStand(row)]));
@@ -319,6 +330,10 @@ export default async function submitBereitschaftsZeiten(
           const create = folgeMonatData.filter(row => !row._id).map(row => ({ ...row, clientRequestId: uuidv4() }));
           const update = folgeMonatData.filter(row => row._id && standVorher.get(row._id) !== zeitraumStand(row));
           const bulkResult = await bereitschaftszeitraumApi.bulk({ create, update, delete: [] }, monat2 + 1, jahr2);
+          if (!derselbeBenutzer()) {
+            clearLoading('btnESZ');
+            return;
+          }
 
           if (bulkResult.errors.length > 0) {
             meldeJahreswechselFehler();

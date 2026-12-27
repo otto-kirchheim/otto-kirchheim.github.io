@@ -270,9 +270,12 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
 
   await generateTableBerechnung(datenBerechnung, datenGeld);
   await generateEingabeMaskeEinstellungen(vorgabenU);
+  if (!derselbeBenutzer()) return true;
 
   updateTabVisibility(vorgabenU.Einstellungen?.aktivierteTabs);
   await syncFeatureTabs(vorgabenU.Einstellungen?.aktivierteTabs);
+  // Nach einem Abmelden zeigte der Rest wieder Navigation und Meldung des vorherigen Benutzers.
+  if (!derselbeBenutzer()) return true;
   // Formular-Vorlagen-Cache im Hintergrund vorwaermen (nicht blockierend) -- damit ein
   // spaeterer PDF-Export auch nach Verbindungsabbruch funktioniert.
   warmeFormularCaches(vorgabenU.Einstellungen?.aktivierteTabs, monat, jahr);

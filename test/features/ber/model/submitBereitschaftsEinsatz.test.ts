@@ -576,6 +576,29 @@ describe('submitBereitschaftsEinsatz', () => {
   });
 
   describe('Fehlerbehandlung beim Anlegen des Zeitraums', () => {
+    it('schreibt den alten Stand nach einem Abmelden dazwischen nicht zurück', async () => {
+      storageStore.set('Benutzer', 'alt');
+      storageStore.set('dataBZ', [createBZ('2023-03-01T07:00:00.000Z', '2023-03-01T10:00:00.000Z', 'old')]);
+      storageStore.set('dataBE', []);
+      calculateBereitschaftsZeitenMock.mockReturnValue([
+        { Beginn: '2023-04-12T09:00:00.000Z', Ende: '2023-04-12T12:00:00.000Z', Pause: 0 },
+      ]);
+      flushResourceMock.mockImplementationOnce(async () => {
+        storageStore.clear();
+        throw new Error('401');
+      });
+      const { table: tableBE, addMock } = createTableBEMock();
+      const { table: tableBZ } = createTableBZMock();
+
+      const result = await submitBereitschaftsEinsatz(createModal({ berZeit: true }), tableBE, tableBZ);
+
+      expect(result).toBe(false);
+      expect(storageStore.has('dataBZ')).toBe(false);
+      expect(storageStore.has('dataBE')).toBe(false);
+      expect(addMock).not.toHaveBeenCalled();
+      expect(clearLoadingMock).toHaveBeenCalledWith('btnESE');
+    });
+
     it('stellt vorherigen Storage-Zustand wieder her wenn flushResource fehlschlägt', async () => {
       vi.clearAllMocks();
       getBereitschaftsEinsatzDatenMock.mockReturnValue([]);
@@ -676,6 +699,20 @@ describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
       2027,
     );
     expect(storageStore.get('dataBZ')).toEqual([dezember]);
+  });
+
+  it('legt den Januar-Anteil nach einem Benutzerwechsel nicht mehr an', async () => {
+    storageStore.set('dataBZ', [dezember]);
+    loadYearMock.mockResolvedValueOnce({ data: [], updatedAt: null }).mockImplementationOnce(async () => {
+      storageStore.set('actAsUserId', 'anderer');
+      return { data: [], updatedAt: null };
+    });
+
+    const { result, addMock } = await speichern({ ...silvester, berZeit: true });
+
+    expect(result).toBe(false);
+    expect(bulkMock).not.toHaveBeenCalled();
+    expect(addMock).not.toHaveBeenCalled();
   });
 
   it('bricht mit Fehlermeldung ab, wenn der Januar nicht ladbar ist', async () => {

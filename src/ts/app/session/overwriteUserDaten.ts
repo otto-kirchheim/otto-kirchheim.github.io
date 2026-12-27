@@ -8,6 +8,7 @@ import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomTableTypes } from '@/shared/ui/custom-table/CustomTable';
 import type { CustomHTMLTableElement, UserDatenServer } from '@/types';
 import Storage, { type TStorageData } from '@/shared/lib/storage/Storage';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { vergissOffeneEinstellungen } from '@/shared/lib/storage/offeneEinstellungen';
 
 /**
@@ -22,6 +23,8 @@ export default async function overwriteUserDaten(): Promise<void> {
   console.log({ dataServer });
 
   const Monat: number = Storage.get<number>('Monat', { check: true });
+  // Die Meldung wird bei Abmelden oder Benutzerwechsel geschlossen, ein schon laufendes Uebernehmen nicht.
+  const derselbeBenutzer = merkeBenutzer();
 
   const { vorgabenU } = dataServer;
   if (vorgabenU) {
@@ -30,6 +33,7 @@ export default async function overwriteUserDaten(): Promise<void> {
     vergissOffeneEinstellungen();
     // Die Bereitschafts-Vorgaben (`#tableVE`) laedt der Einstellungen-Slot der Bereitschaft (`read`).
     await generateEingabeMaskeEinstellungen(dataServer.vorgabenU);
+    if (!derselbeBenutzer()) return;
     delete dataServer.vorgabenU;
   }
 
@@ -45,6 +49,7 @@ export default async function overwriteUserDaten(): Promise<void> {
       try {
         const featureId = featureRegistry.featureIdOfResource(resource.key);
         const data = featureId ? await featureRegistry.load(featureId, 'data') : undefined;
+        if (!derselbeBenutzer()) return;
         const tableRows = data?.tableRows[resource.key]?.(serverRows as unknown[]);
         if (tableRows) table.instance.rows.load(tableRows as CustomTableTypes[]);
       } catch (error) {
@@ -67,6 +72,7 @@ export default async function overwriteUserDaten(): Promise<void> {
     if (willkommen) willkommen.textContent = `Hallo, ${vorgabenU.Pers?.Vorname}.`;
     updateTabVisibility(vorgabenU.Einstellungen?.aktivierteTabs);
     await syncFeatureTabs(vorgabenU.Einstellungen?.aktivierteTabs);
+    if (!derselbeBenutzer()) return;
   }
 
   publishEvent('data:changed', { resource: 'all', action: 'sync' });

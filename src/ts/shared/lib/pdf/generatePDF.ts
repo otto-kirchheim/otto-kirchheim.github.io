@@ -1,5 +1,6 @@
 import { saveAs } from 'file-saver';
 import Storage from '../storage/Storage';
+import { merkeBenutzer } from '../storage/benutzerStand';
 import buttonDisable from '../../ui/button-loading/buttonDisable';
 import clearLoading from '../../ui/button-loading/clearLoading';
 import setLoading from '../../ui/button-loading/setLoading';
@@ -14,8 +15,9 @@ import { signaturDialog } from './signaturDialog';
 
 /**
  * Erzeugt das PDF eines Formulars aus den Tabellendaten des aktuellen Monats und laedt es herunter.
- * Bricht ohne Button still ab; offline nutzt der Export die zwischengespeicherte Vorlage (`ladeFormular.ts`). Fehler
- * erscheinen als Snackbar, Button-Sperre und Ladeanzeige werden am Ende immer zurueckgesetzt.
+ * Bricht ohne Button still ab, ebenso bei Abmelden oder Benutzerwechsel waehrend der Erzeugung. Offline nutzt der
+ * Export die zwischengespeicherte Vorlage (`ladeFormular.ts`). Fehler erscheinen als Snackbar, Button-Sperre und
+ * Ladeanzeige werden am Ende immer zurueckgesetzt.
  *
  * @param button - Ausloesender Button (Id fuer die Ladeanzeige); bei `null` passiert nichts.
  * @param modus - Formular-Modus eines Features (`meta.pdf.modus`): `B` Bereitschaft, `E` EWT, `N` Nebengeld, `EA` Entgeltausgleich.
@@ -26,6 +28,7 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
 
   setLoading(button.id);
   buttonDisable(true);
+  const derselbeBenutzer = merkeBenutzer();
 
   const VorgabenGeld: IVorgabenGeld = Storage.get('VorgabenGeld', { check: true });
 
@@ -44,6 +47,7 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
 
     // Daten: CustomTable-Zeilen -> kanonisches PDF-Daten-Format (datenKatalog.ts/wert.ts), aufgebaut vom Feature.
     const pdfTeil = await featureRegistry.load(feature.id, 'pdf');
+    if (!derselbeBenutzer()) return;
     Object.assign(data, pdfTeil.baueDaten({ monat: Monat, jahr: Jahr, vorgabenU: localVorgabenU, vorgabenGeld }));
 
     // Die Formularversion wird server-seitig aufgelöst (`GET /formulare/<formular>?stichtag=`), das PDF
@@ -52,6 +56,7 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
     const { formular, dateiPraefix } = feature.pdf;
     const stichtag = dayjs([Jahr, Monat - 1, 1]).format('YYYY-MM-DD');
     const signatur = await signaturDialog();
+    if (!derselbeBenutzer()) return;
     const bytes = await ladeUndErzeugePdf(formular, stichtag, data, signatur.png, signatur.digital);
     const blob = new Blob([bytes as BlobPart], { type: 'application/pdf' });
 
@@ -59,7 +64,7 @@ export default async function generatePDF(button: HTMLButtonElement | null, modu
     const monatStr = String(Monat).padStart(2, '0');
     const dateiName = `${dateiPraefix} ${Nachname} ${Vorname.charAt(0)}. ${Gewerk} ${ErsteTkgSt} ${monatStr}.${Jahr}.pdf`;
 
-    saveAs(blob, dateiName);
+    if (derselbeBenutzer()) saveAs(blob, dateiName);
   } catch (error: unknown) {
     console.error('Fehler', error instanceof Error ? error.message : error);
     createSnackBar({

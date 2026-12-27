@@ -5,6 +5,7 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import { setupPersValidation } from '@/shared/lib/validation/addressValidation';
 import { isLegacyArbeitszeit, migrateArbeitszeit } from '@/shared/lib/ressource/fieldMapper';
 import { ladeEinstellungenTeile } from '@/shared/model/einstellungen/einstellungenTeile';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { createElement } from 'react';
 import { mount } from '@/shared/lib/react-root/reactRoot';
 
@@ -18,7 +19,10 @@ import { mount } from '@/shared/lib/react-root/reactRoot';
 export default async function generateEingabeMaskeEinstellungen(
   VorgabenU = Storage.get<IVorgabenU>('VorgabenU', { check: true }),
 ): Promise<void> {
+  const derselbeBenutzer = merkeBenutzer();
   const teile = await ladeEinstellungenTeile();
+  // `VorgabenU` gehoert nach Abmelden oder Benutzerwechsel nicht mehr ins Formular.
+  if (!derselbeBenutzer()) return;
 
   // Bestandsnutzer haben diese Felder ggf. nicht im Dokument (kein Server-Default) -- ohne
   // Default fehlt der Object-Key komplett und setElementValues/saveEinstellungen sehen ihn nie.
