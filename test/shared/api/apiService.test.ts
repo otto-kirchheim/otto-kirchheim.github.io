@@ -138,6 +138,22 @@ describe('apiService', () => {
       expect(result).toBe(true);
     });
 
+    it('changePassword übernimmt die neuen Tokens', async () => {
+      localStorage.setItem('AccessToken', JSON.stringify('alt-at'));
+      localStorage.setItem('RefreshToken', JSON.stringify('alt-rt'));
+      mockApiSuccess({ accessToken: 'neu-at', refreshToken: 'neu-rt' });
+      await authApi.changePassword('old', 'new');
+      expect(localStorage.getItem('AccessToken')).toBe(JSON.stringify('neu-at'));
+      expect(localStorage.getItem('RefreshToken')).toBe(JSON.stringify('neu-rt'));
+    });
+
+    it('changePassword behält die Tokens, wenn der Server keine liefert', async () => {
+      localStorage.setItem('AccessToken', JSON.stringify('alt-at'));
+      mockApiSuccess(null);
+      await authApi.changePassword('old', 'new');
+      expect(localStorage.getItem('AccessToken')).toBe(JSON.stringify('alt-at'));
+    });
+
     it('me ruft auth/me auf', async () => {
       mockApiSuccess({ id: '1', userName: 'test', role: 'user' });
       const result = await authApi.me();

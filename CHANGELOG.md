@@ -2,6 +2,13 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-27 (1)
+
+### fix (Passwort ändern meldet nicht mehr ab)
+
+- Die neuen Tokens aus der Antwort werden gespeichert. Vorher folgte auf die Erfolgsmeldung die Abmeldung, nicht
+  gesicherte Eingaben gingen verloren. Braucht den passenden Backend-Stand.
+
 ## 2026-12-26 (283)
 
 ### fix (Formular-Editor: Summen folgen ihrer Spalte)

@@ -156,11 +156,15 @@ export const authApi = {
    * @returns Immer `true`; Fehler kommen als Exception.
    */
   async changePassword(currentPassword: string, newPassword: string): Promise<boolean> {
-    await apiFetch<{ currentPassword: string; newPassword: string }, unknown>(
-      'auth/change-password',
-      { currentPassword, newPassword },
-      'POST',
-    );
+    const result = await apiFetch<
+      { currentPassword: string; newPassword: string },
+      { accessToken?: string; refreshToken?: string } | null
+    >('auth/change-password', { currentPassword, newPassword }, 'POST');
+    // Der Server verwirft alle bisherigen Tokens; ohne die neuen wäre auch dieses Gerät abgemeldet.
+    if (result?.accessToken && result.refreshToken) {
+      Storage.set('AccessToken', result.accessToken);
+      Storage.set('RefreshToken', result.refreshToken);
+    }
     return true;
   },
 
