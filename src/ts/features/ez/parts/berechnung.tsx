@@ -4,6 +4,7 @@ import type { FeatureParts } from '@/shared/lib/feature';
 import type { IDatenN, IVorgabenBerechnungMonat, IVorgabenGeldType } from '@/types';
 import { getMonatFromN } from '../model/monat';
 import { currency } from '@/shared/lib/ressource/berechnungWerte';
+import zulagenStunden from '@/shared/lib/zulagen/zulagenStunden';
 import { DetailZeile, GruppenTitel, LabelTabelle } from '@/shared/ui/berechnung/berechnungBausteine';
 import calculateZulagenBreakdown, {
   type IZulagenBreakdown,
@@ -14,17 +15,22 @@ type Bucket = IVorgabenBerechnungMonat['N'];
 
 const CATALOG_BY_CODE = new Map<string, IZulageCatalogItem>(ZULAGEN_CATALOG.map(item => [item.code, item]));
 
-// Euro-Betrag je Bucket-Feld; Minuten-Buckets werden zu ganzen Stunden gerundet, F und C9 sind Stückzahlen.
+// Euro-Betrag je Bucket-Feld; die Minuten-Buckets sind bereits je Zulage gerundet, F, C9 und GKR sind Stückzahlen.
 const N_ZULAGEN_CALC: Array<(n: Bucket, g: IVorgabenGeldType) => number> = [
   (n, g) => n.F * g.Fahrentsch,
-  (n, g) => Math.round(n.A / 60) * g.A,
-  (n, g) => Math.round(n.B / 60) * g.B,
-  (n, g) => Math.round(n.C / 60) * g.C,
-  (n, g) => Math.round(n.CA / 60) * (g.C + g.A),
-  (n, g) => Math.round(n.CB / 60) * (g.C + g.B),
+  (n, g) => zulagenStunden(n.A) * g.A,
+  (n, g) => zulagenStunden(n.B) * g.B,
+  (n, g) => zulagenStunden(n.C) * g.C,
+  (n, g) => zulagenStunden(n.CA) * (g.C + g.A),
+  (n, g) => zulagenStunden(n.CB) * (g.C + g.B),
   (n, g) => n.C9 * g.C * 9,
-  (n, g) => Math.round(n.SIPO / 60) * g.SIPO,
+  (n, g) => zulagenStunden(n.SIPO) * g.SIPO,
+  // Fehlt in älteren Storage-Snapshots, die beim App-Start ohne Neuberechnung gerendert werden.
+  (n, g) => (n.GKR ?? 0) * (g.GKR ?? 0),
 ];
+
+// Minuten-Bucket je Zahlungshinweis; alle anderen Hinweise sind Stückzahlen.
+const MINUTEN_BUCKET = { A: 'A', B: 'B', C: 'C', 'C+A': 'CA', 'C+B': 'CB', SIPO: 'SIPO' } as const;
 
 /**
  * Berechnungs-Slot der Erschwerniszulagen (EZ/Neben): Minuten bzw. Stückzahlen je Zahlungshinweis, Euro-Summe
@@ -41,43 +47,24 @@ const berechnung: FeatureParts['berechnung'] = {
    * @returns Bucket `N` des Monats.
    */
   aggregate(rows, monat): Bucket {
-    const bucket: Bucket = { F: 0, A: 0, B: 0, C: 0, CA: 0, CB: 0, C9: 0, SIPO: 0 };
+    const bucket: Bucket = { F: 0, A: 0, B: 0, C: 0, CA: 0, CB: 0, C9: 0, SIPO: 0, GKR: 0 };
+    const jeCode = new Map<string, number>();
 
     (rows.N as IDatenN[] | undefined)
       ?.filter(entry => getMonatFromN(entry) === monat)
-      .forEach(entry => {
-        for (const zulage of entry.Zulagen ?? []) {
-          const item = CATALOG_BY_CODE.get(zulage.Typ);
-          if (!item) continue;
-          switch (item.paymentHint) {
-            case 'Fahrentschaedigung':
-              bucket.F += zulage.Wert;
-              break;
-            case 'A':
-              bucket.A += zulage.Wert;
-              break;
-            case 'B':
-              bucket.B += zulage.Wert;
-              break;
-            case 'C':
-              bucket.C += zulage.Wert;
-              break;
-            case 'C+A':
-              bucket.CA += zulage.Wert;
-              break;
-            case 'C+B':
-              bucket.CB += zulage.Wert;
-              break;
-            case 'C*9':
-              bucket.C9 += zulage.Wert;
-              break;
-            case 'SIPO':
-              bucket.SIPO += zulage.Wert;
-              break;
-            // Ganzkoerperreinigung: noch nicht berechnet
-          }
-        }
-      });
+      .flatMap(entry => entry.Zulagen ?? [])
+      .forEach(zulage => jeCode.set(zulage.Typ, (jeCode.get(zulage.Typ) ?? 0) + zulage.Wert));
+
+    for (const [code, summe] of jeCode) {
+      const hinweis = CATALOG_BY_CODE.get(code)?.paymentHint;
+      if (hinweis === 'Fahrentschaedigung') bucket.F += summe;
+      else if (hinweis === 'C*9') bucket.C9 += summe;
+      else if (hinweis === 'Ganzkoerperreinigung') bucket.GKR = (bucket.GKR ?? 0) + summe;
+      else if (hinweis && hinweis in MINUTEN_BUCKET) {
+        // Je Zulage je Monat runden, erst danach je Zahlungshinweis zusammenzählen.
+        bucket[MINUTEN_BUCKET[hinweis as keyof typeof MINUTEN_BUCKET]] += zulagenStunden(summe) * 60;
+      }
+    }
 
     return bucket;
   },

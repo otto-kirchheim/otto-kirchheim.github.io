@@ -5,6 +5,9 @@ import { currency, formatCurrency, timeConvert } from '@/shared/lib/ressource/be
 import dayjs from '@/shared/lib/date/configDayjs';
 import { getMonatFromBE, getMonatFromBZ } from '../model/monat';
 import { DetailZeile, GruppenTitel } from '@/shared/ui/berechnung/berechnungBausteine';
+import realeDauer from '@/shared/lib/date/realeDauer';
+import rundeKaufmaennisch from '@/shared/lib/ressource/rundeKaufmaennisch';
+import istTelefonLre from '../model/istTelefonLre';
 
 type Bucket = IVorgabenBerechnungMonat['B'];
 
@@ -34,10 +37,7 @@ const berechnung: FeatureParts['berechnung'] = {
     (rows.BE as IDatenBE[] | undefined)
       ?.filter(value => getMonatFromBE(value) === monat)
       .forEach(value => {
-        const von = dayjs(`${value.Tag} ${value.Beginn}`, 'DD.MM.YYYY HH:mm');
-        let bis = dayjs(`${value.Tag} ${value.Ende}`, 'DD.MM.YYYY HH:mm');
-        if (bis.isBefore(von)) bis = bis.add(1, 'day');
-        bucket.B -= bis.diff(von, 'minute');
+        bucket.B -= realeDauer(dayjs(value.Tag, 'DD.MM.YYYY'), value.Beginn, value.Ende);
 
         switch (value.LRE) {
           case LreType.LRE_1:
@@ -51,7 +51,8 @@ const berechnung: FeatureParts['berechnung'] = {
             break;
         }
 
-        if (value.PrivatKm) bucket.K += value.PrivatKm;
+        // Ein Telefonanruf (LRE 3) hat keine Fahrt; ältere Einträge können trotzdem km tragen.
+        if (value.PrivatKm && !istTelefonLre(value.LRE)) bucket.K += value.PrivatKm;
       });
 
     return bucket;
@@ -72,11 +73,11 @@ const berechnung: FeatureParts['berechnung'] = {
     if (item.B !== 0) {
       ergebnis.bereitschaftMinuten = item.B;
       ergebnis.bereitschaftAnzeige =
-        tarifKraft === 'Tarifkraft' ? timeConvert(item.B) : Math.round((item.B - 600) / 8 / 60).toString();
+        tarifKraft === 'Tarifkraft' ? timeConvert(item.B) : rundeKaufmaennisch((item.B - 600) / 8 / 60).toString();
       sums[0] =
         tarifKraft === 'Tarifkraft'
           ? Math.round(item.B / 60) * geld[tarifKraft]
-          : Math.round((item.B - 600) / 8 / 60) * geld[tarifKraft];
+          : rundeKaufmaennisch((item.B - 600) / 8 / 60) * geld[tarifKraft];
       ergebnis.bereitschaftszulage = sums[0];
     }
 

@@ -15,11 +15,13 @@ describe('geldwertZulagenCode (repliziert calculateBerechnungRows.ts::N_ZULAGEN_
   });
 
   it('paymentHint A (Code 841): Minuten auf volle Stunden gerundet, mal Satz A', () => {
-    expect(geldwertZulagenCode('841', 90, geld)).toBe(Math.round(90 / 60) * 1);
+    // Eine angefangene Stunde zählt erst über 30 Minuten.
+    expect(geldwertZulagenCode('841', 90, geld)).toBe(1);
+    expect(geldwertZulagenCode('841', 91, geld)).toBe(2);
   });
 
   it('paymentHint B (Code 811): Minuten auf volle Stunden gerundet, mal Satz B', () => {
-    expect(geldwertZulagenCode('811', 150, geld)).toBe(Math.round(150 / 60) * 2);
+    expect(geldwertZulagenCode('811', 151, geld)).toBe(3 * 2);
   });
 
   it('paymentHint C (Code 831): Minuten auf volle Stunden gerundet, mal Satz C', () => {
@@ -39,7 +41,7 @@ describe('geldwertZulagenCode (repliziert calculateBerechnungRows.ts::N_ZULAGEN_
   });
 
   it('paymentHint SIPO (Code 846): Minuten auf volle Stunden gerundet, mal Satz SIPO', () => {
-    expect(geldwertZulagenCode('846', 200, geld)).toBe(Math.round(200 / 60) * 5);
+    expect(geldwertZulagenCode('846', 200, geld)).toBe(3 * 5);
   });
 
   it('Ganzkörperreinigung (Code 218): Stückzahl mal eigener GKR-Satz', () => {
@@ -57,7 +59,8 @@ describe('geldwertZulagenCode (repliziert calculateBerechnungRows.ts::N_ZULAGEN_
 
 describe('bereinigteZulagenStunden (Minuten-Codes gerundet auf volle Stunden, Stück-Codes ohne Umrechnung)', () => {
   it('Minuten-Code (paymentHint B): gerundet auf volle Stunden wie in geldwertZulagenCode()', () => {
-    expect(bereinigteZulagenStunden('811', 150)).toBe(3);
+    expect(bereinigteZulagenStunden('811', 151)).toBe(3);
+    expect(bereinigteZulagenStunden('811', 150)).toBe(2);
   });
 
   it('Stück-Code (Fahrentschädigung): keine Std.-Umrechnung, undefined statt einer Zahl', () => {

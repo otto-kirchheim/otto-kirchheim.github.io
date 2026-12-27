@@ -1,9 +1,7 @@
 import type { FeaturePdfContext } from '@/shared/lib/feature';
-import calculateBuchungstagEwt from '@/features/ewt/model/calculateBuchungstagEwt';
+import ewtTage, { ewtZeitbaender, type EwtTag } from '@/features/ewt/model/ewtAbwesenheit';
 import dayjs from '@/shared/lib/date/configDayjs';
-import { isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
 import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
-import { alsMinuten, ZEILEN_OPS } from '@/shared/lib/pdf/aggregatoren';
 import { formatiereWert } from '@/shared/lib/pdf/format';
 import type { IDatenEWT } from '@/types';
 
@@ -47,19 +45,6 @@ export type IEwtPdfBody = {
 
 const STUNDE = 60;
 
-/**
- * Dauer zwischen zwei `"HH:mm"`-Zeiten in Minuten (Mitternacht-Wrap via `zeitdifferenz`). Ohne einen der
- * Werte gibt es keine Dauer -- eine Differenz gegen `0` täuschte sonst eine Zeitspanne vor.
- *
- * @param ende - Endzeit `"HH:mm"`.
- * @param beginn - Startzeit `"HH:mm"`.
- * @returns Dauer in Minuten; `0`, wenn einer der Werte fehlt.
- */
-function dauerMinuten(ende: string | undefined, beginn: string | undefined): number {
-  if (!ende || !beginn) return 0;
-  return ZEILEN_OPS.zeitdifferenz([alsMinuten(ende), alsMinuten(beginn)]);
-}
-
 export interface EwtAbgeleiteteWerte {
   DauerWohnung: string;
   DauerErsteTkgSt: string;
@@ -71,41 +56,45 @@ export interface EwtAbgeleiteteWerte {
   TkgStUeber24: boolean;
 }
 
+/** Werte der übrigen Zeilen eines Tages: Dauer und Anzahl stehen nur einmal je Tag. */
+const OHNE_WERTE: EwtAbgeleiteteWerte = {
+  DauerWohnung: '',
+  DauerErsteTkgSt: '',
+  Wohnung8bis14: false,
+  Wohnung14bis24: false,
+  WohnungUeber24: false,
+  BeamterUeber8Wohnung: false,
+  TkgSt8bis24: false,
+  TkgStUeber24: false,
+};
+
 /**
- * Vorberechnete Zeiten/Ankreuzfelder einer EWT-Zeile. `beamter` (= `VorgabenU.Pers.TB !== 'Tarifkraft'`)
- * kommt nicht aus der Zeile; `BeamterUeber8Wohnung` ist der einzige feldübergreifende Fall.
+ * Vorberechnete Dauern und Ankreuzfelder eines Tages. `beamter` (= `VorgabenU.Pers.TB !== 'Tarifkraft'`)
+ * kommt nicht aus den Zeilen; `BeamterUeber8Wohnung` ist der einzige feldübergreifende Fall.
  *
  * Die Boolean-Felder im Editor über `Bedingung.bereich: { von: 1, bis: 2 }` als Ankreuz-Quelle
  * verwenden, nicht über `werte` (nur für `string`-Auswahl gebaut); `alsVergleichswert` macht `true`/`false`
  * zu `1`/`0`.
  *
- * `WohnungUeber24`/`TkgStUeber24` sind mit den reinen Uhrzeit-Feldern nie erreichbar (höchstens ein
- * Mitternachtswechsel, Gesamtspanne auf 20h gedeckelt), aber symmetrisch zu den anderen Bändern gebaut.
+ * Ohne Besuch der ersten Tätigkeitsstätte bleibt `DauerErsteTkgSt` leer, die steuerfreie Anzahl wird trotzdem angekreuzt.
  *
- * @param zeile - EWT-Zeile mit Wohnung- (`abWE`/`anWE`) und erster TkgSt-Zeit (`ab1E`/`an1E`).
+ * @param tag - Summen des Tages (`ewtTage`).
  * @param beamter - `true` für Beamte (`TB !== 'Tarifkraft'`).
  * @returns Dauern als Text sowie die Ankreuzfelder der Zeitbänder.
  */
 export function ewtAbgeleiteteWerte(
-  zeile: Pick<IPdfEWT, 'abWE' | 'anWE' | 'ab1E' | 'an1E'>,
+  tag: Pick<EwtTag<unknown>, 'wohnung' | 'steuerfrei' | 'tkgStBesucht'>,
   beamter: boolean,
 ): EwtAbgeleiteteWerte {
-  const dauerWohnung = dauerMinuten(zeile.anWE, zeile.abWE);
-  const dauerErsteTkgSt = dauerMinuten(zeile.an1E, zeile.ab1E);
-
   return {
-    DauerWohnung: formatiereWert(dauerWohnung, 'H:mm'),
-    DauerErsteTkgSt: formatiereWert(dauerErsteTkgSt, 'H:mm'),
-    Wohnung8bis14: dauerWohnung > 8 * STUNDE && dauerWohnung <= 14 * STUNDE,
-    Wohnung14bis24: dauerWohnung > 14 * STUNDE && dauerWohnung <= 24 * STUNDE,
-    WohnungUeber24: dauerWohnung > 24 * STUNDE,
-    BeamterUeber8Wohnung: beamter && dauerWohnung > 8 * STUNDE,
-    TkgSt8bis24: dauerErsteTkgSt > 8 * STUNDE && dauerErsteTkgSt <= 24 * STUNDE,
-    TkgStUeber24: dauerErsteTkgSt > 24 * STUNDE,
+    DauerWohnung: formatiereWert(tag.wohnung, 'H:mm'),
+    DauerErsteTkgSt: tag.tkgStBesucht ? formatiereWert(tag.steuerfrei, 'H:mm') : '',
+    ...ewtZeitbaender(tag),
+    BeamterUeber8Wohnung: beamter && tag.wohnung > 8 * STUNDE,
   };
 }
 
-/** Ankreuzfelder der Zeitbaender -- mindestens eines muss gesetzt sein, damit eine Zeile gedruckt wird. */
+/** Ankreuzfelder der Zeitbaender -- mindestens eines muss gesetzt sein, damit ein Tag gedruckt wird. */
 const ZEITBAENDER = [
   'Wohnung8bis14',
   'Wohnung14bis24',
@@ -116,10 +105,10 @@ const ZEITBAENDER = [
 ] as const satisfies readonly (keyof EwtAbgeleiteteWerte)[];
 
 /**
- * Darf die Zeile auf den Zettel? Nur, wenn mindestens ein Zeitband angekreuzt ist. Eine Abwesenheit bis einschliesslich 8h
+ * Darf der Tag auf den Zettel? Nur, wenn mindestens ein Zeitband angekreuzt ist. Eine Abwesenheit bis einschliesslich 8h
  * (ab/an Wohnung, ebenso erste Taetigkeitsstaette) kreuzt nichts an und bringt keinen Anspruch -- sie wird nicht gedruckt.
  *
- * @param werte - Abgeleitete Werte der Zeile (`ewtAbgeleiteteWerte`).
+ * @param werte - Abgeleitete Werte des Tages (`ewtAbgeleiteteWerte`).
  * @returns `true`, wenn mindestens ein Zeitband-Feld `true` ist.
  */
 export function ewtZeileDruckbar(werte: Pick<EwtAbgeleiteteWerte, (typeof ZEITBAENDER)[number]>): boolean {
@@ -139,46 +128,46 @@ function normalizeEwtSchichtForDownload(schicht: string): string {
 }
 
 /**
- * Baut die PDF-Daten der EWT aus der Tabelle des Exportmonats (nach Buchungstag) inklusive vorberechneter Dauern und Zeitband-Haekchen.
- * Zeilen ohne angekreuztes Zeitband (Abwesenheit bis 8h) fallen weg, siehe `ewtZeileDruckbar`.
+ * Baut die PDF-Daten der EWT: je Tag des Exportmonats die Zeilen mit ihren Uhrzeiten, Dauern und Zeitband-Haekchen
+ * zusammengefasst in der letzten Zeile des Tages. Tage ohne angekreuztes Zeitband (Abwesenheit bis 8h) fallen weg,
+ * siehe `ewtZeileDruckbar`. Bei Beamten steht eine ueber Mitternacht geteilte Schicht an beiden Tagen (`ewtTage`).
  *
  * @param context - Exportmonat, persoenliche Vorgaben u. a. (`FeaturePdfContext`).
  * @returns `Daten.EWT` in der Form der Vorlagen-Pipeline.
  */
 export function baueEwtPdfDaten(context: FeaturePdfContext): { Daten: IEwtPdfBody['Daten'] } {
   const { monat, jahr, vorgabenU } = context;
-  const ewtRaw = pdfZeilen<IDatenEWT<string>>(context, 'EWT').filter(e => isEwtInMonat(e, monat, 'buchungstag', jahr));
-  // Beamter = TB !== 'Tarifkraft' (Konvention wie in calculateBerechnungRows.ts); Grundlage für
-  // `BeamterUeber8Wohnung`, den einzigen feldübergreifenden Fall in `ewtAbgeleiteteWerte()`.
+  // Beamter = TB !== 'Tarifkraft' (Konvention wie in calculateBerechnungRows.ts).
   const beamter = vorgabenU.Pers.TB !== 'Tarifkraft';
   // Die Einsatzort-Auswahl speichert nur die Tätigkeitsstätte (`Fahrzeit[].key`); für den Druck
   // wird die Beschreibung (`Fahrzeit[].text`) angehängt.
   const einsatzortBeschreibung = new Map(vorgabenU.Fahrzeit.map(fz => [fz.key, fz.text]));
-  return {
-    Daten: {
-      EWT: ewtRaw
-        .map(e => {
-          const buchungstag = dayjs(e.Buchungstag || calculateBuchungstagEwt(e));
-          const basis = {
-            Buchungstag: buchungstag.format('DD'),
-            BuchungstagDatum: buchungstag.format('DD.MM.YYYY'),
-            Einsatzort: [e.Einsatzort, einsatzortBeschreibung.get(e.Einsatzort)].filter(Boolean).join(' | '),
-            Schicht: normalizeEwtSchichtForDownload(e.Schicht),
-            abWE: e.abWE ? dayjs(e.abWE, 'HH:mm').format('HH:mm') : undefined,
-            ab1E: e.ab1E ? dayjs(e.ab1E, 'HH:mm').format('HH:mm') : undefined,
-            anEE: e.anEE ? dayjs(e.anEE, 'HH:mm').format('HH:mm') : undefined,
-            beginE: e.beginE ? dayjs(e.beginE, 'HH:mm').format('HH:mm') : undefined,
-            endeE: e.endeE ? dayjs(e.endeE, 'HH:mm').format('HH:mm') : undefined,
-            abEE: e.abEE ? dayjs(e.abEE, 'HH:mm').format('HH:mm') : undefined,
-            an1E: e.an1E ? dayjs(e.an1E, 'HH:mm').format('HH:mm') : undefined,
-            anWE: e.anWE ? dayjs(e.anWE, 'HH:mm').format('HH:mm') : undefined,
-            berechnen: e.berechnen,
-          };
-          // Vorberechnete Dauer-/Zeitband-Felder stehen mit im Zeilenobjekt, `build()` liest sie als
-          // normale Datenpfade (Daten.EWT[].DauerWohnung etc.).
-          return { ...basis, ...ewtAbgeleiteteWerte(basis, beamter) };
-        })
-        .filter(ewtZeileDruckbar),
-    },
-  };
+
+  const EWT = ewtTage(pdfZeilen<IDatenEWT<string>>(context, 'EWT'), beamter).flatMap(tag => {
+    const datum = dayjs(tag.datum);
+    if (datum.year() !== jahr || datum.month() + 1 !== monat) return [];
+    const werte = ewtAbgeleiteteWerte(tag, beamter);
+    if (!ewtZeileDruckbar(werte)) return [];
+
+    return tag.abschnitte.map(({ zeile, zeiten }, index): IPdfEWT => ({
+      Buchungstag: datum.format('DD'),
+      BuchungstagDatum: datum.format('DD.MM.YYYY'),
+      Einsatzort: [zeile.Einsatzort, einsatzortBeschreibung.get(zeile.Einsatzort)].filter(Boolean).join(' | '),
+      Schicht: normalizeEwtSchichtForDownload(zeile.Schicht),
+      abWE: zeiten.abWE,
+      ab1E: zeiten.ab1E,
+      anEE: zeiten.anEE,
+      beginE: zeiten.beginE,
+      endeE: zeiten.endeE,
+      abEE: zeiten.abEE,
+      an1E: zeiten.an1E,
+      anWE: zeiten.anWE,
+      berechnen: zeile.berechnen,
+      // Vorberechnete Dauer-/Zeitband-Felder stehen mit im Zeilenobjekt, `build()` liest sie als
+      // normale Datenpfade (Daten.EWT[].DauerWohnung etc.).
+      ...(index === tag.abschnitte.length - 1 ? werte : OHNE_WERTE),
+    }));
+  });
+
+  return { Daten: { EWT } };
 }

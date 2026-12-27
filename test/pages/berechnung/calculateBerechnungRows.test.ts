@@ -96,7 +96,7 @@ describe('#calculateBerechnungRows', () => {
     expect(ergebnis.eaMinuten).toBeNull();
   });
 
-  it('merged mehrmonatige VorgabenGeld-Overrides und rechnet Beamte (S8) mit BE8', () => {
+  it('merged mehrmonatige VorgabenGeld-Overrides und rechnet Beamte nach Abwesenheit von der Wohnung mit BE8', () => {
     const geldMonat1 = { ...VorgabenGeldMock[1], BE8: 9, BE14: 24 };
     const geldMonat2 = { ...VorgabenGeldMock[1], BE8: 999, BE14: 24 };
     const multiMonthVorgabenGeld: IVorgabenGeld = { 1: geldMonat1, 2: geldMonat2 };
@@ -104,7 +104,7 @@ describe('#calculateBerechnungRows', () => {
     const datenMonat2 = {
       2: {
         B: { B: 0, L1: 0, L2: 0, L3: 0, K: 0 },
-        E: { A8: 0, A14: 0, A24: 0, S8: 2, S14: 0 },
+        E: { A8: 2, A14: 0, A24: 0, S8: 0, S14: 0 },
         N: { F: 0, A: 0, B: 0, C: 0, CA: 0, CB: 0, C9: 0, SIPO: 0 },
         EA: { Minuten: 0 },
       },
@@ -114,7 +114,7 @@ describe('#calculateBerechnungRows', () => {
 
     expect(ergebnis.monat).toBe(2);
     expect(ergebnis.summeEwt).toBe(2 * 999);
-    expect(ergebnis.steuerfreieAbwesenheiten).toEqual({ s8: 2, s14: 0 });
+    expect(ergebnis.abwesenheiten).toEqual({ a8: 2, a14: 0, a24: 0 });
     expect(ergebnis.summeGesamt).toBe(2 * 999);
   });
 });

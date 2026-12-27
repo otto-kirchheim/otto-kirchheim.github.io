@@ -49,6 +49,16 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
 - Einstellungen: Jahr nur bis zum Folgejahr; Admin → VorgabenGeld: „Monat“ ist eine Auswahl, keine doppelten Monate.
 - Formular-Editor und PDF-Bedingungen: Komma-Felder, Zahlenvergleiche, offene Grenzen, „Tabelle löschen“, Sonderzeilen
   löschen und platzieren, fehlende Verweise und Scharfschaltung beim Seitenwechsel funktionieren wie erwartet.
+- EWT: Berechnung und PDF zählen jetzt gleich und wie die Erfassungsvorlage. Abwesenheiten eines Tages werden
+  zusammengefasst, ohne Besuch der ersten Tätigkeitsstätte zählt die Zeit ab/an Wohnung steuerfrei, über Mitternacht
+  zählen Tarifkräfte den Tag mit dem größeren Anteil und Beamte je Kalendertag. Beamte werden nach der Abwesenheit von
+  der Wohnung bezahlt.
+- Erschwerniszulagen: Eine angefangene Stunde zählt erst ab der 31. Minute, gerundet je Zulage und Monat; die
+  Körperreinigung zählt in der Berechnung mit.
+- Bereitschaft: Beamten-Stunden werden bei halben Werten wie in der Vorlage gerundet; bei LRE 3 (Telefonanruf) gibt es
+  keine km mehr.
+- Zeitumstellung: Dauer von Bereitschaftseinsätzen, Anwesenheiten, Entgeltausgleich und automatisch berechnete Zeiten
+  stimmen.
 
 ### Änderungen
 
@@ -57,7 +67,10 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
 
 ### Hinweise
 
-- Frontend und Backend gemeinsam ausliefern (Passwortwechsel, Silvester-Schicht).
+- Frontend und Backend gemeinsam ausliefern (Passwortwechsel, Silvester-Schicht, Buchungstag der EWT).
+- Nach dem Release im Formular-Editor (Bereitschaft) die Einsatzdauer inklusive LRE 3 einstellen: unter „Felder“ das
+  Summenfeld der Einsatzdauer öffnen, Rechenart „Summe“, Bezugsbereich „alle Zeilen (Gesamtsumme)“, die Tabellen
+  LRE1/2 und LRE3 anhaken, danach bei „Feld oder Liste“ die Dauer neu wählen (das Anhaken leert die Auswahl), speichern.
 - Bereits angelegte Bereitschaftszeiträume werden von den Korrekturen nicht nachträglich geändert.
 
 ## 3.1.2 (2026-12-25)

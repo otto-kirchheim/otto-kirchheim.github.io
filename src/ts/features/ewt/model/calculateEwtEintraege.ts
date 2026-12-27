@@ -154,6 +154,17 @@ function createHelpers(userSettings: IVorgabenU) {
   };
 
   /**
+   * Uhrzeit einer Vorgabe auf dem Kalendertag. `datum.add(dauer)` zählte vergangene Zeit und läge an den Tagen
+   * der Zeitumstellung um eine Stunde neben der Uhrzeit.
+   *
+   * @param datum - Tag der Schicht (0 Uhr).
+   * @param dauer - Uhrzeit als Dauer seit 0 Uhr, ggf. mit Tagen.
+   * @returns Zeitpunkt.
+   */
+  const amTag = (datum: dayjs.Dayjs, dauer: Duration): dayjs.Dayjs =>
+    datum.add(dauer.days(), 'day').hour(dauer.hours()).minute(dauer.minutes());
+
+  /**
    * Berechnet alle Zeitfelder eines Eintrags; bereits gefüllte Felder (`HH:mm`) bleiben erhalten,
    * Einsatzort-Zeiten werden nur für bekannte Einsatzorte ergänzt.
    *
@@ -174,7 +185,7 @@ function createHelpers(userSettings: IVorgabenU) {
     endePascal: Duration,
   ) => {
     /**
-     * Setzt eine `HH:mm`-Angabe auf den Tag des Eintrags; bei Nacht/BN und `addTag` wird der Tag um 1 verringert.
+     * Setzt eine `HH:mm`-Angabe auf den Tag des Eintrags; bei Nacht/BN und `addTag` auf den Folgetag.
      *
      * @param value - Uhrzeit `HH:mm`.
      * @param addTag - true für Zeiten der zweiten Schichthälfte (Ende-Seite).
@@ -184,15 +195,17 @@ function createHelpers(userSettings: IVorgabenU) {
     const convertToDayjs = (value: string, addTag: boolean, Tag: IDatenEWT): dayjs.Dayjs => {
       const [stunden, minuten] = value.split(':');
       let tag = dayjs(Tag.Tag).date();
-      if (addTag && ['BN', 'N'].includes(Tag.Schicht ?? '')) tag -= 1;
+      if (addTag && ['BN', 'N'].includes(Tag.Schicht ?? '')) tag += 1;
       return dayjs([datum.year(), datum.month(), tag, +stunden, +minuten, 0, 0]);
     };
 
     const beginE_dayjs =
-      TagDaten.beginE.length === 5 ? convertToDayjs(TagDaten.beginE, false, TagDaten) : datum.add(schichtDaten.beginn);
+      TagDaten.beginE.length === 5
+        ? convertToDayjs(TagDaten.beginE, false, TagDaten)
+        : amTag(datum, schichtDaten.beginn);
     const beginE = beginE_dayjs.format('LT');
     const endeE_dayjs =
-      TagDaten.endeE.length === 5 ? convertToDayjs(TagDaten.endeE, true, TagDaten) : datum.add(schichtDaten.ende);
+      TagDaten.endeE.length === 5 ? convertToDayjs(TagDaten.endeE, true, TagDaten) : amTag(datum, schichtDaten.ende);
     const endeE = endeE_dayjs.format('LT');
 
     const abWE = TagDaten.abWE.length === 5 ? TagDaten.abWE : beginE_dayjs.subtract(vorgabenE.rZ).format('LT');

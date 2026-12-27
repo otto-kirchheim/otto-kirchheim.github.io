@@ -1,5 +1,6 @@
 import type { IDatenEWT } from '@/types';
 import dayjs from '@/shared/lib/date/configDayjs';
+import realeDauer from '@/shared/lib/date/realeDauer';
 
 /**
  * Berechnet die Dauer eines EA-Eintrags (geleistete höherwertige Arbeit) aus den Arbeitszeiten
@@ -9,20 +10,18 @@ import dayjs from '@/shared/lib/date/configDayjs';
  * 6h ohne Pause ergibt 06:00, nicht 05:30. Bewusst unabhängig von den persönlichen Arbeitszeit-/Schicht-Pause-
  * Einstellungen des Nutzers — reine Funktion der rohen Arbeitsdauer, kein Nutzer-Setting.
  *
- * @param entry - EWT-Eintrag mit Beginn und Ende (`HH:mm`); Ende <= Beginn gilt als Folgetag.
+ * Die Arbeitsdauer ist die tatsächlich vergangene Zeit: in der Nacht der Zeitumstellung zählt die Stunde mit.
+ *
+ * @param entry - EWT-Eintrag mit Tag, Beginn und Ende (`HH:mm`); Ende <= Beginn gilt als Folgetag.
  * @returns Dauer als `HH:mm` (nie negativ).
  */
-export default function calculateEaDauerFromEwt(entry: Pick<IDatenEWT, 'beginE' | 'endeE'>): string {
+export default function calculateEaDauerFromEwt(entry: Pick<IDatenEWT, 'Tag' | 'beginE' | 'endeE'>): string {
   if (!entry.beginE || !entry.endeE) return '';
 
-  // dayjs.utc() statt dayjs(): Uhrzeit-Differenz ist reine Uhrzeitangabe, keine Wall-Clock-Elapsed-Time --
-  // lokale Zeitzone wuerde beim Tageswechsel (ende.add(1,'day')) in der Nacht der Zeitumstellung
-  // (Maerz/Oktober) eine Stunde verschieben.
-  const beginn = dayjs.utc(entry.beginE, 'HH:mm');
-  let ende = dayjs.utc(entry.endeE, 'HH:mm');
-  if (ende.isSameOrBefore(beginn)) ende = ende.add(1, 'day');
+  // Gleiche Uhrzeiten meinen eine volle Runde, `realeDauer` ergäbe dafür 0.
+  const tag = dayjs(entry.Tag);
+  const rohMinuten = entry.beginE === entry.endeE ? 24 * 60 : realeDauer(tag, entry.beginE, entry.endeE);
 
-  const rohMinuten = ende.diff(beginn, 'minute');
   const pause = rohMinuten > 540 ? 45 : rohMinuten > 360 ? 30 : 0;
   const dauerMinuten = Math.max(0, rohMinuten - pause);
 

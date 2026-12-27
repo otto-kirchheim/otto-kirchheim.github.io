@@ -1,5 +1,6 @@
 import type { IVorgabeValue, ListenGruppe, Zeile } from '@otto-kirchheim/nebengeld-shared';
 import { ZULAGEN_CATALOG, ZulageEntryUnit } from '@otto-kirchheim/nebengeld-shared';
+import zulagenStunden from '@/shared/lib/zulagen/zulagenStunden';
 import { alsZahl } from './aggregatoren';
 
 type ZulagenGeldSatz = Pick<IVorgabeValue, 'A' | 'B' | 'C' | 'Fahrentsch' | 'SIPO' | 'GKR'>;
@@ -27,19 +28,19 @@ export function geldwertZulagenCode(code: string, wert: number, geldMonat: Zulag
     case 'Fahrentschaedigung':
       return wert * satz('Fahrentsch');
     case 'A':
-      return Math.round(wert / 60) * satz('A');
+      return zulagenStunden(wert) * satz('A');
     case 'B':
-      return Math.round(wert / 60) * satz('B');
+      return zulagenStunden(wert) * satz('B');
     case 'C':
-      return Math.round(wert / 60) * satz('C');
+      return zulagenStunden(wert) * satz('C');
     case 'C+A':
-      return Math.round(wert / 60) * (satz('C') + satz('A'));
+      return zulagenStunden(wert) * (satz('C') + satz('A'));
     case 'C+B':
-      return Math.round(wert / 60) * (satz('C') + satz('B'));
+      return zulagenStunden(wert) * (satz('C') + satz('B'));
     case 'C*9':
       return wert * satz('C') * 9;
     case 'SIPO':
-      return Math.round(wert / 60) * satz('SIPO');
+      return zulagenStunden(wert) * satz('SIPO');
     case 'Ganzkoerperreinigung':
       return wert * satz('GKR');
     default:
@@ -58,7 +59,7 @@ export function geldwertZulagenCode(code: string, wert: number, geldMonat: Zulag
  */
 export function bereinigteZulagenStunden(code: string, wert: number): number | undefined {
   const eintrag = ZULAGEN_CATALOG.find(z => z.code === code);
-  return eintrag?.entryRule.unit === ZulageEntryUnit.Minuten ? Math.round(wert / 60) : undefined;
+  return eintrag?.entryRule.unit === ZulageEntryUnit.Minuten ? zulagenStunden(wert) : undefined;
 }
 
 /**
@@ -86,6 +87,19 @@ function zulagenEintraegeGruppe(
 }
 
 /**
+ * Summiert die Einträge je Code. Gerundet wird je Zulage (Spalte) und nicht je Tag, sonst wiche die Gesamtsumme von
+ * den Spalten darüber ab.
+ *
+ * @param eintraege - Einträge mit Code und Wert.
+ * @returns Je Code ein Eintrag mit der Summe.
+ */
+function jeCode(eintraege: { code: string; wert: number }[]): { code: string; wert: number }[] {
+  const summen = new Map<string, number>();
+  for (const { code, wert } of eintraege) summen.set(code, (summen.get(code) ?? 0) + wert);
+  return [...summen].map(([code, wert]) => ({ code, wert }));
+}
+
+/**
  * Geldwert ALLER Einträge einer Listen-Gruppe zusammen, je mit dem EIGENEN Code aus
  * `zeile[gruppe.schluessel]` (Gesamtsumme über alle Zulagen-Spaltenplätze). Unbekannter Code trägt `0`
  * bei. Ohne Eintrag `undefined` (leere Summenzelle).
@@ -102,7 +116,7 @@ export function summeGeldwertGruppe(
 ): number | undefined {
   const eintraege = zulagenEintraegeGruppe(rows, gruppe);
   if (eintraege.length === 0) return undefined;
-  return eintraege.reduce((s, e) => s + geldwertZulagenCode(e.code, e.wert, geldMonat), 0);
+  return jeCode(eintraege).reduce((s, e) => s + geldwertZulagenCode(e.code, e.wert, geldMonat), 0);
 }
 
 /**
@@ -120,5 +134,5 @@ export function summeBereinigtGruppe(
 ): number | undefined {
   const eintraege = zulagenEintraegeGruppe(rows, gruppe);
   if (eintraege.length === 0) return undefined;
-  return eintraege.reduce((s, e) => s + (bereinigteZulagenStunden(e.code, e.wert) ?? 0), 0);
+  return jeCode(eintraege).reduce((s, e) => s + (bereinigteZulagenStunden(e.code, e.wert) ?? 0), 0);
 }

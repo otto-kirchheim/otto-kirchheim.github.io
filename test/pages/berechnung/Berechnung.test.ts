@@ -73,7 +73,7 @@ describe('#generateTableBerechnung', () => {
     });
   });
 
-  it('merges multi-month VorgabenGeld overrides and calculates Beamte Schichtarbeit (S8) values', async () => {
+  it('merges multi-month VorgabenGeld overrides and calculates Beamte values by absence from home (A8)', async () => {
     // Nicht-Tarifkraft (Besoldungsgruppe) → case 9 nutzt BE8/BE14 statt TE8/TE14 (Zeilen 158-161).
     const beamterVorgabenU: IVorgabenU = {
       ...VorgabenUMock,
@@ -89,7 +89,7 @@ describe('#generateTableBerechnung', () => {
     const datenBerechnungMonat2 = {
       2: {
         B: { B: 0, L1: 0, L2: 0, L3: 0, K: 0 },
-        E: { A8: 0, A14: 0, A24: 0, S8: 2, S14: 0 },
+        E: { A8: 2, A14: 0, A24: 0, S8: 0, S14: 0 },
         N: { F: 0, A: 0, B: 0, C: 0, CA: 0, CB: 0, C9: 0, SIPO: 0 },
         EA: { Minuten: 0 },
       },
@@ -100,7 +100,7 @@ describe('#generateTableBerechnung', () => {
     const tbody = document.querySelector<HTMLTableSectionElement>('#tbodyBerechnung');
     if (!tbody) throw new Error('tbody not found');
 
-    // Zeile 10 = "Summe EWT", enthält den aus case 9 berechneten Wert (S8 * BE8[Monat 2]).
+    // Zeile 10 = "Summe EWT", enthält den aus case 9 berechneten Wert (A8 * BE8[Monat 2]).
     const summeEwtRow = tbody.children[10];
     // children[0] = <th>Summe EWT</th> aus dem Template, children[1] = die von generateTableBerechnung angehängte <td>.
     const cell = summeEwtRow?.children[1];

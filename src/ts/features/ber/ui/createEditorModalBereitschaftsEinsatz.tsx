@@ -15,6 +15,7 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { onEvent } from '@/shared/lib/events/appEvents';
+import sperreKmBeiTelefon from './sperreKmBeiTelefon';
 import {
   classifyBzCoverage,
   isBzUnsynced,
@@ -186,6 +187,7 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
 
   if (ref.current === null) throw new Error('referenz nicht gesetzt');
   const form = ref.current;
+  sperreKmBeiTelefon(form, 'PrivatKm');
 
   modal.row = row;
 
@@ -222,6 +224,7 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
         Beginn: form.querySelector<HTMLInputElement>('#Beginn')?.value ?? '',
         Ende: form.querySelector<HTMLInputElement>('#Ende')?.value ?? '',
         LRE: (form.querySelector<HTMLSelectElement>('#LRE')?.value as IDatenBE['LRE']) ?? '',
+        // `sperreKmBeiTelefon` leert das Feld bei LRE 3, gespeichert wird dann 0.
         PrivatKm: Number(form.querySelector<HTMLInputElement>('#PrivatKm')?.value ?? 0),
       };
 

@@ -270,7 +270,7 @@ describe('generatePDF utility', () => {
   it("should generate PDF for mode 'E' successfully (Phase 10 -- neuer client-seitiger Pfad statt downloadPdf())", async () => {
     (tableToArray as ReturnType<typeof vi.fn>).mockReturnValueOnce([
       {
-        Tag: '2026-04-19',
+        Tag: '2026-04-20',
         Buchungstag: '2026-04-20',
         Einsatzort: 'Fulda',
         Schicht: 'Nacht',

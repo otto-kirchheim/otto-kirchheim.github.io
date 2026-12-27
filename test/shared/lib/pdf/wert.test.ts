@@ -496,7 +496,7 @@ describe('wert', () => {
 
     it('art bereinigt: Minuten-Code gerundet auf volle Stunden', () => {
       const zelle: SonderZeileZelle = { spaltenIndex: 0, art: 'bereinigt' };
-      expect(sonderZeileZelleWert(zelle, spaltePlatz0, 'haupt', zeilen, daten, listenKontext)).toBe('2');
+      expect(sonderZeileZelleWert(zelle, spaltePlatz0, 'haupt', zeilen, daten, listenKontext)).toBe('1');
     });
 
     it('art bereinigt: Stück-Code zeigt "-" statt einer Zahl', () => {
@@ -506,8 +506,8 @@ describe('wert', () => {
 
     it('art summeGeld: Geldwert-Umrechnung wie Berechnet.liste.geldwert', () => {
       const zelle: SonderZeileZelle = { spaltenIndex: 0, art: 'summeGeld', format: '#.##0,00 €' };
-      // Summe 90 Minuten -> auf 2 Std. gerundet, mal Satz B (2) = 4,00 €.
-      expect(sonderZeileZelleWert(zelle, spaltePlatz0, 'haupt', zeilen, daten, listenKontext)).toBe('4,00 €');
+      // Summe 90 Minuten -> 1 Std. (angefangene Stunde zählt erst über 30 Minuten), mal Satz B (2) = 2,00 €.
+      expect(sonderZeileZelleWert(zelle, spaltePlatz0, 'haupt', zeilen, daten, listenKontext)).toBe('2,00 €');
     });
 
     it('unbelegter Platz (Spalte trägt keine Zulagenart) -> leere Zelle statt einer 0', () => {
@@ -525,7 +525,7 @@ describe('wert', () => {
     it('Format-Override pro Zelle schlägt Spalte.format', () => {
       const spalteMitFormat: Spalte = { ...spaltePlatz0, format: '#.##0' };
       const zelle: SonderZeileZelle = { spaltenIndex: 0, art: 'summeGeld', format: '#.##0,00 €' };
-      expect(sonderZeileZelleWert(zelle, spalteMitFormat, 'haupt', zeilen, daten, listenKontext)).toBe('4,00 €');
+      expect(sonderZeileZelleWert(zelle, spalteMitFormat, 'haupt', zeilen, daten, listenKontext)).toBe('2,00 €');
     });
   });
 

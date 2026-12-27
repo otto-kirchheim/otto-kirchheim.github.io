@@ -209,4 +209,25 @@ describe('calculateEwtEintraege', () => {
       }),
     );
   });
+
+  it('hält an den Tagen der Zeitumstellung die Uhrzeiten der Schicht ein', () => {
+    const vorgaben = {
+      Arbeitszeit: {
+        frueh: { aktiv: true, default: { beginn: '07:00', ende: '15:00', pause: 30 } },
+        spaet: { aktiv: false, default: { beginn: '14:00', ende: '22:00', pause: 30 } },
+        nacht: { aktiv: true, default: { beginn: '22:00', ende: '06:00', pause: 45 } },
+        sonder: { aktiv: false, beginn: '08:00', ende: '12:00', pause: 20 },
+        fahrzeit: '00:30',
+      },
+      Fahrzeit: [],
+      Pers: {},
+    } as unknown as IVorgabenU;
+
+    const [tag] = calculateEwtEintraege(vorgaben, [createData('2026-03-29')]);
+    expect(tag).toMatchObject({ beginE: '07:00', endeE: '15:00', abWE: '06:30', anWE: '15:30' });
+
+    // Nacht in die Umstellung hinein: 06:00 bleibt 06:00.
+    const [nacht] = calculateEwtEintraege(vorgaben, [{ ...createData('2026-03-28'), Schicht: 'N' }]);
+    expect(nacht).toMatchObject({ beginE: '22:00', endeE: '06:00' });
+  });
 });

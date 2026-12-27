@@ -14,6 +14,7 @@ import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { onEvent } from '@/shared/lib/events/appEvents';
 import { getBereitschaftsZeitraumDaten, isBzUnsynced, submitBereitschaftsEinsatz } from '../model';
+import sperreKmBeiTelefon from './sperreKmBeiTelefon';
 
 /**
  * Prüft, ob es einen noch nicht synchronisierten Bereitschaftszeitraum gibt (dann fehlt dem Einsatz evtl. dessen Server-ID).
@@ -127,6 +128,7 @@ export default function createAddModalBereitschaftsEinsatz(): void {
 
   if (formRef.current === null) throw new Error('referenz nicht gesetzt');
   const form = formRef.current;
+  sperreKmBeiTelefon(form, 'privatkm');
 
   const unsubscribeBzSyncHint = onEvent('data:changed', ({ resource }) => {
     if (resource !== 'BZ' && resource !== 'all') return;

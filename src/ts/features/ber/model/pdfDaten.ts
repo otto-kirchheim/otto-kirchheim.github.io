@@ -7,8 +7,12 @@ import type {
 import type { FeaturePdfContext } from '@/shared/lib/feature';
 import { filterByMonat } from '@/shared/lib/date/getMonatFromItem';
 import { getMonatFromBE, getMonatFromBZ } from './monat';
+import istTelefonLre from './istTelefonLre';
 import { pdfZeilen } from '@/shared/lib/pdf/pdfZeilen';
-import { alsMinuten, alsZeitstempelMinuten, ZEILEN_OPS } from '@/shared/lib/pdf/aggregatoren';
+import { alsZeitstempelMinuten, ZEILEN_OPS } from '@/shared/lib/pdf/aggregatoren';
+import dayjs from '@/shared/lib/date/configDayjs';
+import realeDauer from '@/shared/lib/date/realeDauer';
+import rundeKaufmaennisch from '@/shared/lib/ressource/rundeKaufmaennisch';
 import type { IPdfBase } from '@/shared/lib/pdf/pdfDaten';
 import type { IDatenBE, IDatenBZ } from '@/types';
 
@@ -71,8 +75,8 @@ export interface BeAbgeleiteteWerte {
 }
 
 /**
- * Dauer und Privat-km-Wert eines Bereitschaftseinsatzes. `Beginn`/`Ende` sind reine `"HH:mm"`-Zeiten,
- * daher `zeitdifferenz` (Mitternacht-Wrap).
+ * Dauer und Privat-km-Wert eines Bereitschaftseinsatzes. `Beginn`/`Ende` sind reine `"HH:mm"`-Zeiten ab
+ * `Tag`; die Dauer ist die tatsächlich vergangene Zeit (`realeDauer`, Zeitumstellung zählt mit).
  *
  * `privatKmSatz` (Euro/km, Tarifkraft vs. Beamter) kommt vorberechnet vom Aufrufer. Das Runden auf
  * 2 Nachkommastellen verhindert Fließkomma-Rauschen (`12 * 0.27`) in aufaddierten Summen.
@@ -80,17 +84,17 @@ export interface BeAbgeleiteteWerte {
  * Gedruckt wird je Person nur eine der Spalten (Tarifkraft: rohe km, Beamter: Euro-Betrag) -- die
  * Vorlage wählt.
  *
- * @param zeile - Bereitschaftseinsatz mit `Beginn`, `Ende` und rohen `PrivatKm`.
+ * @param zeile - Bereitschaftseinsatz mit `Tag` (`DD.MM.YYYY`), `Beginn`, `Ende` und rohen `PrivatKm`.
  * @param privatKmSatz - Euro je km (vom Aufrufer nach Tarifkraft/Beamter gewählt).
  * @returns Dauer in Minuten und Privat-km-Betrag (`undefined` bei 0 km).
  */
 export function beAbgeleiteteWerte(
-  zeile: Pick<IPdfBereitschaftseinsatz, 'Beginn' | 'Ende'> & { PrivatKm: number },
+  zeile: Pick<IPdfBereitschaftseinsatz, 'Tag' | 'Beginn' | 'Ende'> & { PrivatKm: number },
   privatKmSatz: number,
 ): BeAbgeleiteteWerte {
   const privatKmBetrag = Math.round(zeile.PrivatKm * privatKmSatz * 100) / 100;
   return {
-    Dauer: ZEILEN_OPS.zeitdifferenz([alsMinuten(zeile.Ende), alsMinuten(zeile.Beginn)]),
+    Dauer: realeDauer(dayjs(zeile.Tag, 'DD.MM.YYYY'), zeile.Beginn, zeile.Ende),
     PrivatKmBetrag: privatKmBetrag || undefined,
   };
 }
@@ -138,7 +142,7 @@ export function bereitschaftszulageAbgeleiteteWerte(
     };
   }
   const summeBeamter1 = bereitschaftMinuten - 600;
-  const summeBeamter2 = Math.round(summeBeamter1 / 8 / 60);
+  const summeBeamter2 = rundeKaufmaennisch(summeBeamter1 / 8 / 60);
   const geldwertBeamter = geldMonat[tarifKraft] ?? 0;
   return {
     TarifBeamter: tarifBeamter,
@@ -184,7 +188,7 @@ export function baueBereitschaftPdfDaten(context: FeaturePdfContext): {
       Beginn: be.Beginn,
       Ende: be.Ende,
       LRE: be.LRE,
-      PrivatKm: be.PrivatKm ?? 0,
+      PrivatKm: istTelefonLre(be.LRE) ? 0 : (be.PrivatKm ?? 0),
     };
     return { ...basis, ...beAbgeleiteteWerte(basis, privatKmSatz) };
   });

@@ -121,6 +121,13 @@ export function validateNebengeldZulagen(zulagen: INebenZulage[]): string[] {
   if (positiveZulagen.length === 0) errors.push('Mindestens eine Zulage erforderlich.');
   const positiveByCategory = new Map<ZulageCategory, INebenZulage[]>();
 
+  const jeCode = new Map<string, number>();
+  for (const zulage of positiveZulagen) jeCode.set(zulage.Typ, (jeCode.get(zulage.Typ) ?? 0) + zulage.Wert);
+  for (const [code, summe] of jeCode) {
+    const max = zulagenCatalogByCode.get(code)?.entryRule.maxEntriesPerDay;
+    if (max && summe > max) errors.push(`${code} darf nur ${max}x pro Tag erfasst werden.`);
+  }
+
   for (const zulage of positiveZulagen) {
     const catalogItem = zulagenCatalogByCode.get(zulage.Typ);
     if (!catalogItem) continue;
@@ -130,10 +137,6 @@ export function validateNebengeldZulagen(zulagen: INebenZulage[]): string[] {
     positiveByCategory.set(catalogItem.category, existing);
 
     const { entryRule } = catalogItem;
-    if (entryRule.maxEntriesPerDay && zulage.Wert > entryRule.maxEntriesPerDay) {
-      errors.push(`${zulage.Typ} darf nur ${entryRule.maxEntriesPerDay}x pro Tag erfasst werden.`);
-    }
-
     if (entryRule.minMinutesPerDay && zulage.Wert > 0 && zulage.Wert < entryRule.minMinutesPerDay) {
       errors.push(`${zulage.Typ} erfordert mindestens ${entryRule.minMinutesPerDay} Minuten pro Tag.`);
     }

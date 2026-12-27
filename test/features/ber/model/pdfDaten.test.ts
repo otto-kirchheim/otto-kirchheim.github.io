@@ -36,28 +36,39 @@ describe('bzAbgeleiteteWerte', () => {
 
 describe('beAbgeleiteteWerte', () => {
   it('berechnet Dauer in Minuten über Ende minus Beginn', () => {
-    expect(beAbgeleiteteWerte({ Beginn: '01:15', Ende: '02:00', PrivatKm: 0 }, 0).Dauer).toBe(45);
+    expect(beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '01:15', Ende: '02:00', PrivatKm: 0 }, 0).Dauer).toBe(45);
   });
 
   it('ergänzt über Mitternacht (Ende < Beginn)', () => {
-    expect(beAbgeleiteteWerte({ Beginn: '23:00', Ende: '01:00', PrivatKm: 0 }, 0).Dauer).toBe(120);
+    expect(beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '23:00', Ende: '01:00', PrivatKm: 0 }, 0).Dauer).toBe(120);
   });
 
   it('berechnet PrivatKmBetrag über PrivatKm mal Satz', () => {
-    expect(beAbgeleiteteWerte({ Beginn: '01:00', Ende: '02:00', PrivatKm: 12 }, 0.27).PrivatKmBetrag).toBe(3.24);
+    expect(
+      beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '01:00', Ende: '02:00', PrivatKm: 12 }, 0.27).PrivatKmBetrag,
+    ).toBe(3.24);
   });
 
   it('rundet auf 2 Nachkommastellen (Fließkomma-Rauschen, 13 * 0.27 === 3.5100000000000002)', () => {
-    expect(beAbgeleiteteWerte({ Beginn: '01:00', Ende: '02:00', PrivatKm: 13 }, 0.27).PrivatKmBetrag).toBe(3.51);
+    expect(
+      beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '01:00', Ende: '02:00', PrivatKm: 13 }, 0.27).PrivatKmBetrag,
+    ).toBe(3.51);
   });
 
   it('liefert undefined ohne Privat-km', () => {
-    expect(beAbgeleiteteWerte({ Beginn: '01:00', Ende: '02:00', PrivatKm: 0 }, 0.27).PrivatKmBetrag).toBeUndefined();
+    expect(
+      beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '01:00', Ende: '02:00', PrivatKm: 0 }, 0.27).PrivatKmBetrag,
+    ).toBeUndefined();
   });
 
   it('berechnet PrivatKmBetrag unabhängig -- welche Spalte (rohe km / Euro) gedruckt wird, entscheidet die Vorlage', () => {
-    const werte = beAbgeleiteteWerte({ Beginn: '01:00', Ende: '02:00', PrivatKm: 12 }, 0.27);
+    const werte = beAbgeleiteteWerte({ Tag: '19.04.2026', Beginn: '01:00', Ende: '02:00', PrivatKm: 12 }, 0.27);
     expect(werte).toEqual({ Dauer: 60, PrivatKmBetrag: 3.24 });
+  });
+
+  it('zählt die tatsächlich vergangene Zeit bei der Zeitumstellung', () => {
+    expect(beAbgeleiteteWerte({ Tag: '25.10.2026', Beginn: '01:30', Ende: '03:30', PrivatKm: 0 }, 0).Dauer).toBe(180);
+    expect(beAbgeleiteteWerte({ Tag: '29.03.2026', Beginn: '01:30', Ende: '03:30', PrivatKm: 0 }, 0).Dauer).toBe(60);
   });
 });
 

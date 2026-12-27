@@ -123,7 +123,8 @@ describe('aktualisiereBerechnung', () => {
     const monat3 = result[3 as keyof IVorgabenBerechnung];
     expect(monat3.B.L2).toBe(1);
     expect(monat3.B.L3).toBe(2);
-    expect(monat3.B.K).toBe(15);
+    // LRE 3 ist nur ein Telefonanruf, dafür gibt es keine km.
+    expect(monat3.B.K).toBe(0);
   });
 
   it('calculates EWT absence buckets (A8/A14/A24)', async () => {
@@ -207,7 +208,7 @@ describe('aktualisiereBerechnung', () => {
     const m3 = result[3 as keyof IVorgabenBerechnung].N;
     expect(m3.F).toBe(1);
     expect(m3.B).toBe(120);
-    expect(m3.A).toBe(90);
+    expect(m3.A).toBe(60); // 90 Minuten sind 1 Stunde
     expect(m3.C).toBe(60);
     expect(m3.CA).toBe(60);
     expect(m3.CB).toBe(60);

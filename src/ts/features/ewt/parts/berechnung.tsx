@@ -1,74 +1,65 @@
 import type { FeatureParts } from '@/shared/lib/feature';
 import type { IBerechnungMonatsErgebnis, IDatenEWT, IVorgabenBerechnungMonat } from '@/types';
 import dayjs from '@/shared/lib/date/configDayjs';
-import { isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
+import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
+import ewtTage, { ewtZeitbaender } from '../model/ewtAbwesenheit';
 import { anzeige, currency } from '@/shared/lib/ressource/berechnungWerte';
 import { GruppenTitel, LabelTabelle, SchwellenZeilen } from '@/shared/ui/berechnung/berechnungBausteine';
 
 type Bucket = IVorgabenBerechnungMonat['E'];
+type Anzahlen = Omit<Bucket, 'Beamte'>;
 
 /**
- * Prüft, ob `value` im Bereich `(min, max]` liegt. Eine Stufe zählt erst über ihrer Grenze (ab x:01), wie im PDF
- * (`ewtAbgeleiteteWerte`).
+ * Zählt die Zeitbänder der Tage eines Monats.
  *
- * @param value - Zu prüfender Wert.
- * @param min - Untergrenze (ausgeschlossen).
- * @param max - Obergrenze (eingeschlossen).
- * @returns `true` bei Treffer.
+ * @param rows - EWT-Zeilen (alle Monate).
+ * @param monat - Monat (1-12) des Tages, an dem die Abwesenheit zählt.
+ * @param beamter - Tagesregel der Beamten (`ewtTage`).
+ * @returns Anzahl je Zeitband.
  */
-const isInRange = (value: number, min: number, max = Infinity): boolean => value > min && value <= max;
+function zaehle(rows: IDatenEWT[], monat: number, beamter: boolean): Anzahlen {
+  const anzahlen: Anzahlen = { A8: 0, A14: 0, A24: 0, S8: 0, S14: 0 };
+  const { jahr } = getStoredMonatJahr();
+  // Nur Zeilen rund um den Monat zerlegen: die Berechnung läuft je Monat über alle Zeilen des Jahres.
+  const erster = dayjs(new Date(jahr, monat - 1, 1));
+  const von = erster.subtract(3, 'day').valueOf();
+  const bis = erster.add(1, 'month').add(3, 'day').valueOf();
+  const nahe = rows.filter(row => {
+    const zeit = Date.parse(row.Tag);
+    return zeit >= von && zeit <= bis;
+  });
+
+  for (const tag of ewtTage(nahe, beamter)) {
+    const datum = dayjs(tag.datum);
+    if (datum.year() !== jahr || datum.month() + 1 !== monat) continue;
+    const baender = ewtZeitbaender(tag);
+    if (baender.Wohnung8bis14) anzahlen.A8++;
+    if (baender.Wohnung14bis24) anzahlen.A14++;
+    if (baender.WohnungUeber24) anzahlen.A24++;
+    if (baender.TkgSt8bis24) anzahlen.S8++;
+    if (baender.TkgStUeber24) anzahlen.S14++;
+  }
+
+  return anzahlen;
+}
 
 /**
- * Berechnungs-Slot der EWT: Abwesenheitsklassen (Wohnung, steuerfrei) je Monat nach Buchungstag, Sätze je Tarifkraft/Beamter
+ * Berechnungs-Slot der EWT: Abwesenheitsklassen (Wohnung, steuerfrei) je Monat und Tag, Sätze je Tarifkraft/Beamter
  * (`sums`-Block 1 der Berechnung) sowie Tabellenzeilen und Monatskarte.
  */
 const berechnung: FeatureParts['berechnung'] = {
   bucketKey: 'E',
 
   /**
-   * Summiert die EWT-Abwesenheitsklassen eines Monats.
+   * Zählt die EWT-Abwesenheitsklassen eines Monats nach beiden Tagesregeln; welche gilt, entscheidet `calc`.
    *
    * @param rows - EWT-Zeilen (alle Monate).
-   * @param monat - Monat (1-12), nach Buchungstag.
+   * @param monat - Monat (1-12).
    * @returns Bucket `E` des Monats.
    */
   aggregate(rows, monat): Bucket {
-    const bucket: Bucket = { A8: 0, A14: 0, A24: 0, S8: 0, S14: 0 };
-
-    (rows.EWT as IDatenEWT[] | undefined)
-      ?.filter(value => isEwtInMonat(value, monat, 'buchungstag'))
-      .forEach(value => {
-        const tagAnfang = dayjs(value.Tag);
-        if (!tagAnfang.isValid()) return;
-
-        if (value.abWE && value.anWE) {
-          const [abWH, abWM] = value.abWE.split(':').map(Number);
-          const [anWH, anWM] = value.anWE.split(':').map(Number);
-          const von = tagAnfang.hour(abWH).minute(abWM);
-          let bis = tagAnfang.hour(anWH).minute(anWM);
-          if (bis.isBefore(von)) bis = bis.add(1, 'day');
-
-          const abWohnung = bis.diff(von, 'hour', true);
-
-          if (isInRange(abWohnung, 8, 14)) bucket.A8++;
-          else if (isInRange(abWohnung, 14, 24)) bucket.A14++;
-          else if (abWohnung > 24) bucket.A24++;
-        }
-        if (value.ab1E && value.an1E) {
-          const [ab1H, ab1M] = value.ab1E.split(':').map(Number);
-          const [an1H, an1M] = value.an1E.split(':').map(Number);
-          const von = tagAnfang.hour(ab1H).minute(ab1M);
-          let bis = tagAnfang.hour(an1H).minute(an1M);
-          if (bis.isBefore(von)) bis = bis.add(1, 'day');
-
-          const ab1Taetigkeit = bis.diff(von, 'hour', true);
-
-          if (isInRange(ab1Taetigkeit, 8, 24)) bucket.S8++;
-          else if (ab1Taetigkeit > 24) bucket.S14++;
-        }
-      });
-
-    return bucket;
+    const zeilen = (rows.EWT as IDatenEWT[] | undefined) ?? [];
+    return { ...zaehle(zeilen, monat, false), Beamte: zaehle(zeilen, monat, true) };
   },
 
   /**
@@ -79,7 +70,9 @@ const berechnung: FeatureParts['berechnung'] = {
    * @returns Beitrag mit EWT-Feldern und Zwischensumme.
    */
   calc(bucketRoh, { tarifKraft, geld }) {
-    const item = bucketRoh as Bucket;
+    const bucket = bucketRoh as Bucket;
+    // Ältere Snapshots kennen `Beamte` nicht.
+    const item: Anzahlen = tarifKraft === 'Tarifkraft' ? bucket : (bucket.Beamte ?? bucket);
     const ergebnis: Partial<IBerechnungMonatsErgebnis> = {};
     const sums: number[] = [];
 
@@ -92,8 +85,9 @@ const berechnung: FeatureParts['berechnung'] = {
       ergebnis.abwesenheiten = { a8: item.A8, a14: item.A14, a24: item.A24 };
 
     if (tarifKraft !== 'Tarifkraft') {
-      if (item.S8 !== 0) sums[0] = item.S8 * geld.BE8;
-      if (item.S14 !== 0) sums[0] = (sums[0] ?? 0) + item.S14 * geld.BE14;
+      // Beamte werden wie Tarifkräfte nach der Abwesenheit von der Wohnung bezahlt: BE8 ↔ TE8, BE14 ↔ TE14.
+      if (item.A8 !== 0) sums[0] = item.A8 * geld.BE8;
+      if (item.A14 + item.A24 !== 0) sums[0] = (sums[0] ?? 0) + (item.A14 + item.A24) * geld.BE14;
     }
     if (item.S8 > 0 || item.S14 > 0) ergebnis.steuerfreieAbwesenheiten = { s8: item.S8, s14: item.S14 };
 
@@ -140,7 +134,7 @@ const berechnung: FeatureParts['berechnung'] = {
         <LabelTabelle
           zeilen={[
             ['steuerfreie', '>8'],
-            ['Abwesenheiten', '>14'],
+            ['Abwesenheiten', '>24'],
           ]}
         />
       ),
@@ -174,7 +168,7 @@ const berechnung: FeatureParts['berechnung'] = {
           praefix="steuerfrei"
           eintraege={[
             ['>8', ergebnis.steuerfreieAbwesenheiten.s8],
-            ['>14', ergebnis.steuerfreieAbwesenheiten.s14],
+            ['>24', ergebnis.steuerfreieAbwesenheiten.s14],
           ]}
         />
       )}

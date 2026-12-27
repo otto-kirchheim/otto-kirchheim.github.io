@@ -47,4 +47,24 @@ describe('nebengeldZulagen', () => {
       '811 erfordert mindestens 60 Minuten pro Tag.',
     );
   });
+
+  it('lässt 839 nur einmal am Tag zu, auch auf zwei Einträge verteilt', async () => {
+    const { validateNebengeldZulagen } = await loadNebenZulagenUtils();
+    const meldung = '839 darf nur 1x pro Tag erfasst werden.';
+
+    expect(validateNebengeldZulagen([{ Typ: '839', Wert: 1 }])).toEqual([]);
+    expect(validateNebengeldZulagen([{ Typ: '839', Wert: 2 }])).toContain(meldung);
+    expect(
+      validateNebengeldZulagen([
+        { Typ: '839', Wert: 1 },
+        { Typ: '839', Wert: 1 },
+      ]),
+    ).toContain(meldung);
+    expect(
+      validateNebengeldZulagen([
+        { Typ: '839', Wert: 1 },
+        { Typ: '811', Wert: 60 },
+      ]),
+    ).not.toEqual([]);
+  });
 });

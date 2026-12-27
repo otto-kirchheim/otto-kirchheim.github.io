@@ -26,6 +26,7 @@ import { default as clearLoading } from '@/shared/ui/button-loading/clearLoading
 import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { getMonatFromBZ } from './monat';
+import istTelefonLre from './istTelefonLre';
 import { flushResource, scheduleAutoSave } from '@/shared/lib/autosave/autoSave';
 
 // ─── Submit-Hilfsfunktionen ──────────────────────────────────────────────────
@@ -303,7 +304,7 @@ export default async function submitBereitschaftsEinsatz(
     Beginn: vonInput.value,
     Ende: bisInput.value,
     LRE: lreSelect.value as IDatenBE['LRE'],
-    PrivatKm: Number(privatkmInput.value),
+    PrivatKm: istTelefonLre(lreSelect.value) ? 0 : Number(privatkmInput.value),
   };
 
   const berZeit = berZeitInput.checked;
