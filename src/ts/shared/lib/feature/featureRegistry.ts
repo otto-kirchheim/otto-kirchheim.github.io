@@ -73,6 +73,13 @@ export interface FeatureResource {
    * Ohne Angabe keine Pruefung; `null` = Zeile ohne pruefbares Fenster.
    */
   overlapWindow?(row: unknown): { start: number; end: number } | null;
+  /**
+   * Ressource, deren offene Aenderungen zuerst gesendet werden, weil Zeilen auf ihre `_id` verweisen (N/EA -> EWT).
+   * Scheitert sie, wird trotzdem gesendet.
+   */
+  nach?: FeatureResourceKey;
+  /** Nach dem Speichern mit den `_id`s neu angelegter Zeilen aufgerufen; Storage und Tabelle kennen sie dann. */
+  onCreated?(ids: string[]): void;
   /** Nach dem Speichern mit den `_id`s serverseitig geloeschter Zeilen aufgerufen (z. B. Event fuer verknuepfte Features). */
   onDeleted?(ids: string[]): void;
   /** Tabelle zeigt beim Laden (`loadUserDaten`) Zeilen erst ab diesem Jahr; ohne Angabe immer. */

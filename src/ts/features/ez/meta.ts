@@ -15,6 +15,8 @@ export const ezMeta: FeatureMeta = {
   resources: [
     {
       key: 'N',
+      // Der Server verlangt die EWT-Verknuepfung, sobald es am Tag eine EWT gibt.
+      nach: 'EWT',
       storageKey: 'dataN',
       tableId: 'tableN',
       beschreibung: 'Erschwerniszulagen',

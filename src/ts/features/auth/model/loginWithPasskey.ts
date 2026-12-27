@@ -40,11 +40,12 @@ export default async function loginWithPasskey(modal: CustomHTMLDivElement): Pro
       // Autofill über das Input-Feld darf den expliziten Login-Flow nicht still blockieren.
       useBrowserAutofill: false,
     });
-    await authApi.finishPasskeyLogin(credential, challengeToken, userName ?? resolvedUserName);
+    const login = await authApi.finishPasskeyLogin(credential, challengeToken, userName ?? resolvedUserName);
     resetTokenState();
 
     const me = await authApi.me().catch(() => null);
-    const effectiveUserName = me?.userName ?? userName ?? resolvedUserName ?? '';
+    // Der gewählte Passkey kann zu einem anderen Konto gehören als dem eingetippten: die Serverantwort gilt.
+    const effectiveUserName = me?.userName ?? login.user?.userName ?? userName ?? resolvedUserName ?? '';
     schliesseModal();
     await invokeHook('auth:login-success', {
       username: effectiveUserName,

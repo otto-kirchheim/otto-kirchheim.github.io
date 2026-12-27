@@ -1,8 +1,10 @@
 import { DBButton, DBCheckbox, DBInfotext, DBLoadingIndicator, DBStack, DBTooltip } from '@db-ux/react-core-components';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { Role, ROLE_HIERARCHY } from '@otto-kirchheim/nebengeld-shared';
+import { ADMIN_RECHTE_FELDER, Role, ROLE_HIERARCHY, type AdminRecht } from '@otto-kirchheim/nebengeld-shared';
 import { confirmDialog } from '@/shared/ui/dialog/confirmDialog';
+import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
+import { escapeHtml } from '@/shared/lib/autosave/errorHandling';
 import {
   fetchAdminUsers,
   updateUserOe,
@@ -19,6 +21,14 @@ import createAdminBulkEditModal from './createAdminBulkEditModal';
 import { AdminUserCard } from './AdminUserCard';
 import type { UserEditState } from './adminUserListTypen';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
+
+/** Stand nach einem Rollenwechsel von oder zu Mitglied. */
+const OHNE_RECHTE = {
+  adminForTeamOes: [] as string[],
+  adminForOrganizationOes: [] as string[],
+  adminForStuetzpunkte: [] as string[],
+  ...(Object.fromEntries(ADMIN_RECHTE_FELDER.map(feld => [feld, false])) as Record<AdminRecht, boolean>),
+};
 
 /**
  * Benutzerverwaltung als Kartenliste mit Filter (Name, OE, Rolle), Einzelbearbeitung und Massenänderung.
@@ -74,8 +84,10 @@ export function AdminUserList({ isSuperAdmin = false }: { isSuperAdmin?: boolean
   const ladeUsers = useCallback(async (nameFilter: string, roleFilter: string) => {
     try {
       const loadedUsers = await fetchAdminUsers({ name: nameFilter, role: roleFilter });
-      setUsers(loadedUsers);
-      setEdits(Object.fromEntries(loadedUsers.map(entry => [entry._id, buildEditState(entry)])));
+      // Mitglieder haben keine Rechte: Altstände am Konto nicht anzeigen, sonst kämen sie mit einer Beförderung zurück.
+      const rows = loadedUsers.map(entry => (entry.role === Role.MEMBER ? { ...entry, ...OHNE_RECHTE } : entry));
+      setUsers(rows);
+      setEdits(Object.fromEntries(rows.map(entry => [entry._id, buildEditState(entry)])));
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error);
       if (!/session ungültig|abgemeldet|token|erneuerung/i.test(message)) {
@@ -233,36 +245,56 @@ export function AdminUserList({ isSuperAdmin = false }: { isSuperAdmin?: boolean
 
     setSavingUserId(userId);
     try {
-      if (edit.role !== row.role && canEditRole()) {
+      const rolleGeaendert = edit.role !== row.role && canEditRole();
+      if (rolleGeaendert) {
         await updateUserRole(userId, edit.role);
       }
+      // Von oder zu Mitglied leert der Server Rechte und Zuständigkeiten; danach gilt der leere Stand.
+      const geleert = rolleGeaendert && (edit.role === Role.MEMBER || row.role === Role.MEMBER);
+      const bisher = geleert ? { ...row, ...OHNE_RECHTE } : row;
 
       if (edit.oe !== joinOeLevels(row.oe)) {
         await updateUserOe(userId, splitOeInput(edit.oe));
       }
 
+      const herabgestuftZumMitglied = geleert && edit.role === Role.MEMBER;
       if (
-        edit.adminForTeamOes.join('|') !== row.adminForTeamOes.join('|') ||
-        edit.adminForOrganizationOes.join('|') !== row.adminForOrganizationOes.join('|') ||
-        edit.adminForStuetzpunkte.join('|') !== row.adminForStuetzpunkte.join('|') ||
-        edit.canEditVorgabenGeld !== row.canEditVorgabenGeld ||
-        edit.canEditProfileTemplates !== row.canEditProfileTemplates ||
-        edit.canEditOwnTeamTemplatesOnly !== row.canEditOwnTeamTemplatesOnly ||
-        edit.canCreateFormularVorlagen !== row.canCreateFormularVorlagen ||
-        edit.canEditFormularVorlagen !== row.canEditFormularVorlagen
+        !herabgestuftZumMitglied &&
+        (edit.adminForTeamOes.join('|') !== bisher.adminForTeamOes.join('|') ||
+          edit.adminForOrganizationOes.join('|') !== bisher.adminForOrganizationOes.join('|') ||
+          edit.adminForStuetzpunkte.join('|') !== bisher.adminForStuetzpunkte.join('|') ||
+          edit.canEditVorgabenGeld !== bisher.canEditVorgabenGeld ||
+          edit.canEditProfileTemplates !== bisher.canEditProfileTemplates ||
+          edit.canEditOwnTeamTemplatesOnly !== bisher.canEditOwnTeamTemplatesOnly ||
+          edit.canCreateFormularVorlagen !== bisher.canCreateFormularVorlagen ||
+          edit.canEditFormularVorlagen !== bisher.canEditFormularVorlagen)
       ) {
         await updateUserScopes(userId, {
           adminForTeamOes: edit.adminForTeamOes,
           adminForOrganizationOes: edit.adminForOrganizationOes,
           adminForStuetzpunkte: edit.adminForStuetzpunkte,
-          canEditVorgabenGeld: edit.canEditVorgabenGeld,
-          canEditProfileTemplates: edit.canEditProfileTemplates,
-          canEditOwnTeamTemplatesOnly: edit.canEditOwnTeamTemplatesOnly,
-          canCreateFormularVorlagen: edit.canCreateFormularVorlagen,
-          canEditFormularVorlagen: edit.canEditFormularVorlagen,
+          // Rechte vergibt nur der Super-Admin; bei allen anderen lehnt der Server Änderungen ab.
+          ...(canEditPermissions()
+            ? {
+                canEditVorgabenGeld: edit.canEditVorgabenGeld,
+                canEditProfileTemplates: edit.canEditProfileTemplates,
+                canEditOwnTeamTemplatesOnly: edit.canEditOwnTeamTemplatesOnly,
+                canCreateFormularVorlagen: edit.canCreateFormularVorlagen,
+                canEditFormularVorlagen: edit.canEditFormularVorlagen,
+              }
+            : {}),
         });
       }
 
+      await reloadUsers(debouncedNameFilter.trim(), filter.role);
+    } catch (err: unknown) {
+      createSnackBar({
+        message: `Speichern fehlgeschlagen<br/>${escapeHtml(err instanceof Error ? err.message : String(err))}`,
+        status: 'error',
+        timeout: 8000,
+        fixed: true,
+      });
+      // Frühere Schritte (Rolle, OE) können schon gespeichert sein.
       await reloadUsers(debouncedNameFilter.trim(), filter.role);
     } finally {
       setSavingUserId(null);

@@ -231,3 +231,27 @@ describe('AdminUserProfileEditor: Bearbeiten', () => {
     expect(document.body.textContent).toContain('Keine Passkeys');
   });
 });
+
+describe('AdminUserProfileEditor: späte Antwort', () => {
+  it('mischt die Daten eines früher geöffneten Profils nicht in den nächsten Dialog', async () => {
+    // happy-dom kennt `requestClose` nicht, das DB UX beim Schließen über einen Fußzeilen-Knopf aufruft.
+    Object.assign(HTMLDialogElement.prototype, { requestClose: () => undefined });
+    let liefere!: (wert: unknown[]) => void;
+    api.fetchAdminPasskeys.mockImplementationOnce(() => new Promise(resolve => (liefere = resolve)));
+    api.fetchAdminUserProfiles.mockResolvedValue({
+      data: [max(), { ...erika(), User: 'b'.repeat(24) }],
+      total: 2,
+    });
+    await zeige();
+    const bearbeiten = () => [...document.querySelectorAll('tbody button')] as HTMLButtonElement[];
+
+    await klick(bearbeiten()[0]);
+    await klick(knopf('Schließen'));
+    api.fetchAdminPasskeys.mockResolvedValue([]);
+    await klick(bearbeiten()[1]);
+    liefere([{ credentialId: 'fremd-12345678', name: 'Handy von Max' }]);
+    await warte();
+
+    expect(document.body.textContent).not.toContain('Handy von Max');
+  });
+});

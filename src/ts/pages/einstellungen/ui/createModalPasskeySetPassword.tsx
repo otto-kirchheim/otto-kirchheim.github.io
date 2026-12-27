@@ -121,8 +121,18 @@ export default function createModalPasskeySetPassword(): void {
       }
 
       try {
-        const { options, challengeToken } = await authApi.beginPasskeyLogin(userName);
-        const credential = await startAuthentication({ optionsJSON: options, useBrowserAutofill: false });
+        const [{ options, challengeToken }, eigene] = await Promise.all([
+          authApi.beginPasskeyLogin(userName),
+          authApi.getPasskeys(),
+        ]);
+        // Die Login-Optionen nennen keine Passkeys; angemeldet lässt sich die Auswahl auf die eigenen begrenzen.
+        const credential = await startAuthentication({
+          optionsJSON: {
+            ...options,
+            allowCredentials: eigene.map(passkey => ({ id: passkey.credentialId, type: 'public-key' as const })),
+          },
+          useBrowserAutofill: false,
+        });
         await authApi.setPasswordWithPasskey(credential, challengeToken, newPassword);
         resetTokenState();
 

@@ -118,6 +118,7 @@ export function hydrateNebengeldRows(rows: IDatenN[]): IDatenN[] {
 export function validateNebengeldZulagen(zulagen: INebenZulage[]): string[] {
   const errors: string[] = [];
   const positiveZulagen = zulagen.filter(zulage => zulage.Wert > 0);
+  if (positiveZulagen.length === 0) errors.push('Mindestens eine Zulage erforderlich.');
   const positiveByCategory = new Map<ZulageCategory, INebenZulage[]>();
 
   for (const zulage of positiveZulagen) {

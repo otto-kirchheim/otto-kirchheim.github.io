@@ -138,4 +138,16 @@ describe('loginWithPasskey', () => {
     });
     expect(finishPasskeyLoginMock).toHaveBeenCalledWith({ id: 'passkey-cred-1' }, 'state-2', 'otto');
   });
+
+  it('nimmt den Namen aus der Serverantwort, nicht den eingetippten', async () => {
+    const modal = setupDom('anderer');
+    beginPasskeyLoginMock.mockResolvedValue({ options: { challenge: 'c' }, challengeToken: 's' });
+    startAuthenticationMock.mockResolvedValue({ id: 'cred' });
+    finishPasskeyLoginMock.mockResolvedValue({ user: { userName: 'otto' }, accessToken: 'a', refreshToken: 'r' });
+    meMock.mockRejectedValue(new Error('offline'));
+
+    await loginWithPasskey(modal as never);
+
+    expect(userLoginSuccessMock.mock.calls[0][0]).toMatchObject({ username: 'otto' });
+  });
 });

@@ -61,10 +61,23 @@ describe('Nebenbezug bearbeiten', () => {
     await haengeEin(<NebenTab />, daten);
     const d = await bearbeite();
 
+    d.setze('zulage-040', '1');
+    d.absenden();
+
+    const zeile = gespeichert().find(z => z._id === 'a')!;
+    expect(zeile.Zulagen).toEqual([{ Typ: '040', Wert: 1 }]);
+    expect(zeile.zulagenAnzeigeN).toContain('040');
+  });
+
+  it('speichert keinen Eintrag ohne Zulage (lehnt der Server ab)', async () => {
+    await haengeEin(<NebenTab />, daten);
+    const d = await bearbeite();
+
     d.setze('zulage-040', '0');
     d.absenden();
 
-    expect(gespeichert().find(z => z._id === 'a')!.Zulagen ?? []).toEqual([]);
+    expect(meldung()).toContain('Mindestens eine Zulage');
+    expect(table().rows.array[0].cells.Zulagen).toEqual([{ Typ: '040', Wert: 1 }]);
   });
 
   it('nimmt keinen zweiten Eintrag am selben Tag an', async () => {
@@ -80,6 +93,10 @@ describe('Nebenbezug bearbeiten', () => {
 
   it('legt aus dem leeren Dialog eine neue Zeile an', async () => {
     await haengeEin(<NebenTab />);
+    Storage.set('VorgabenU', {
+      ...VorgabenUMock,
+      Einstellungen: { ...VorgabenUMock.Einstellungen, benoetigteZulagen: ['040'] },
+    });
     table().options.editing.addRow!();
     const d = await dialog();
 
@@ -87,6 +104,7 @@ describe('Nebenbezug bearbeiten', () => {
     d.setze('Auftragsnummer', '987654321');
     d.setze('Beginn', '08:00');
     d.setze('Ende', '12:00');
+    d.setze('zulage-040', '1');
     d.absenden();
 
     expect(gespeichert()).toHaveLength(1);

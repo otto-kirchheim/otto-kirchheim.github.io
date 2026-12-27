@@ -37,6 +37,13 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
   selbst; eine bearbeitete Zeile verschwand beim Monatswechsel aus den lokalen Daten.
 - Dialoge: Nach „Hinzufügen“/„Speichern“ ist der Knopf sichtbar gesperrt, bis der Eintrag angelegt ist.
 - Entgeltausgleich: Ein Admin im Act-As sah und schrieb seine eigenen EA-Daten.
+- Entgeltausgleich und Nebenbezüge: Die Anwesenheit wird vor den verknüpften Einträgen gesendet. Ein Eintrag, der
+  angelegt wurde, bevor die Anwesenheit desselben Tags gespeichert war, wird danach mit ihr verknüpft (mit Hinweis)
+  statt vom Server abgelehnt zu werden.
+- Nebenbezüge ohne Zulage werden beim Anlegen und Bearbeiten abgelehnt statt als Fehlerzeile liegen zu bleiben.
+- Admin: Org-Admins können Zuständigkeiten speichern; ein gescheitertes Speichern wird angezeigt. Im Profil-Dialog
+  erscheinen keine Daten eines zuvor geöffneten Benutzers mehr.
+- Passwort per Passkey setzen bietet nur die eigenen Passkeys an (passend zum neuen Passkey-Login des Backends).
 - Abmeldung nur noch, wenn der Server das Token ablehnt (nicht bei Netzfehlern); einzelne Änderungen werden wie
   Mehrfachänderungen gesendet, ein wiederholter Request legt nichts doppelt an.
 - Einstellungen: Jahr nur bis zum Folgejahr; Admin → VorgabenGeld: „Monat“ ist eine Auswahl, keine doppelten Monate.

@@ -246,7 +246,11 @@ export async function warteAufRequests(): Promise<void> {
 export async function flushAll(): Promise<void> {
   cancelAllPending(false);
   const promises: Promise<void>[] = [];
-  for (const key of resourceKeys()) {
+  // Ressourcen ohne Vorgaenger zuerst: ihr Request steht dann schon, wenn die abhaengigen darauf warten.
+  const keys = [...resourceKeys()].sort(
+    (a, b) => Number(Boolean(resourceDef(a).nach)) - Number(Boolean(resourceDef(b).nach)),
+  );
+  for (const key of keys) {
     if (hasPendingResourceChanges(key, true)) {
       promises.push(saveResourceNow(key, true));
     } else if (stateOf(key).status === 'pending') {
@@ -471,11 +475,41 @@ async function saveResourceNow(resource: TResourceKey, includeDeletes = false): 
     }
   }
 
+  const derselbeBenutzer = merkeBenutzer();
+  const vorher = resource === 'settings' ? undefined : resourceDef(resource).nach;
+  if (vorher) await sendeZuerst(vorher, includeDeletes);
+
   while (state.request) await state.request;
+  if (!derselbeBenutzer()) return;
+  // Während des Wartens kann die Verbindung weg oder ein Konflikt offen sein: dann von vorn durch die Sperre.
+  if (!navigator.onLine || brauchtAbgleich() || istKonfliktOffen()) return saveResourceNow(resource, includeDeletes);
+
   state.request = sendeRessource(resource, includeDeletes).finally(() => {
     state.request = null;
   });
   await state.request;
+}
+
+/**
+ * Wartet, bis die Ressource, auf die Zeilen verweisen, beim Server ist. Ein fehlgeschlagener oder zurueckgehaltener
+ * Stand wird nicht erneut angestossen und haelt den Aufrufer nicht auf.
+ *
+ * @param resource - Ressource, die zuerst gesendet wird.
+ * @param includeDeletes - Löschungen mitsenden.
+ * @returns Promise, das nach deren Request erfüllt wird.
+ */
+async function sendeZuerst(resource: Exclude<TResourceKey, 'settings'>, includeDeletes: boolean): Promise<void> {
+  const state = stateOf(resource);
+  if (state.request) {
+    await state.request;
+    return;
+  }
+  if (state.status !== 'pending' || !hasPendingResourceChanges(resource, includeDeletes)) return;
+  if (state.timer) {
+    clearTimeout(state.timer);
+    state.timer = null;
+  }
+  await saveResourceNow(resource, includeDeletes);
 }
 
 /**
@@ -595,6 +629,14 @@ async function sendeRessource(resource: TResourceKey, includeDeletes: boolean): 
     updateLocalStorage(resource, table);
     state.skipNextSavingSchedule = true;
     publishEvent('data:changed', { resource, action: 'update' });
+    if (createdIds.size > 0) {
+      // Gespeichert ist schon: ein Fehler im Nachlauf darf den Lauf nicht als gescheitert melden.
+      try {
+        resourceDef(resource).onCreated?.([...createdIds.values()]);
+      } catch (err: unknown) {
+        console.error(`Nachlauf nach Neuanlage (${resource}) fehlgeschlagen:`, err);
+      }
+    }
 
     const allDocs = [...(result?.created ?? []), ...(result?.updated ?? [])];
     const maxUpdatedAt = allDocs.reduce<string | null>((max, doc) => {

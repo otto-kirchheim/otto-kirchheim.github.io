@@ -232,11 +232,14 @@ export function AdminUserProfileEditor({
         fetchAdminPasskeys(state.userId),
         fetchAdminUserEmailVerified(state.userId),
       ]);
+      // Die Antwort kann nach dem Schließen eintreffen, wenn schon ein anderer Benutzer offen ist.
       setEdit(prev =>
-        prev ? { ...prev, passkeys, passkeysLoading: false, emailVerified: userInfo.emailVerified } : prev,
+        prev?.userId === state.userId
+          ? { ...prev, passkeys, passkeysLoading: false, emailVerified: userInfo.emailVerified }
+          : prev,
       );
     } catch {
-      setEdit(prev => (prev ? { ...prev, passkeysLoading: false } : prev));
+      setEdit(prev => (prev?.userId === state.userId ? { ...prev, passkeysLoading: false } : prev));
     }
   }
 
@@ -306,10 +309,12 @@ export function AdminUserProfileEditor({
     try {
       const updated = await updateAdminUserProfileDoc(edit.profileId, payload);
       setRows(prev => prev.map(r => (r._id === edit.profileId ? extractRow(updated) : r)));
-      closeEdit();
+      setEdit(prev => (prev?.profileId === edit.profileId ? null : prev));
     } catch (err: unknown) {
       setEdit(prev =>
-        prev ? { ...prev, saving: false, saveError: err instanceof Error ? err.message : 'Speicherfehler' } : prev,
+        prev?.profileId === edit.profileId
+          ? { ...prev, saving: false, saveError: err instanceof Error ? err.message : 'Speicherfehler' }
+          : prev,
       );
     }
   }
@@ -328,9 +333,11 @@ export function AdminUserProfileEditor({
     if (!confirmed) return;
     try {
       await setAdminEmailVerified(edit.userId, newVal);
-      setEdit(prev => (prev ? { ...prev, emailVerified: newVal } : prev));
+      setEdit(prev => (prev?.userId === edit.userId ? { ...prev, emailVerified: newVal } : prev));
     } catch (err: unknown) {
-      setEdit(prev => (prev ? { ...prev, saveError: err instanceof Error ? err.message : 'Fehler' } : prev));
+      setEdit(prev =>
+        prev?.userId === edit.userId ? { ...prev, saveError: err instanceof Error ? err.message : 'Fehler' } : prev,
+      );
     }
   }
 
@@ -349,10 +356,16 @@ export function AdminUserProfileEditor({
     try {
       await deleteAdminPasskey(edit.userId, credentialId);
       setEdit(prev =>
-        prev ? { ...prev, passkeys: prev.passkeys.filter(pk => pk.credentialId !== credentialId) } : prev,
+        prev?.userId === edit.userId
+          ? { ...prev, passkeys: prev.passkeys.filter(pk => pk.credentialId !== credentialId) }
+          : prev,
       );
     } catch (err: unknown) {
-      setEdit(prev => (prev ? { ...prev, saveError: err instanceof Error ? err.message : 'Löschfehler' } : prev));
+      setEdit(prev =>
+        prev?.userId === edit.userId
+          ? { ...prev, saveError: err instanceof Error ? err.message : 'Löschfehler' }
+          : prev,
+      );
     }
   }
 

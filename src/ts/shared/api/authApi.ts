@@ -59,10 +59,10 @@ export const authApi = {
     credential: AuthenticationResponseJSON,
     challengeToken: string,
     userName?: string,
-  ): Promise<{ user: unknown; accessToken: string; refreshToken: string }> {
+  ): Promise<{ user?: { userName?: string }; accessToken: string; refreshToken: string }> {
     const result = await apiFetch<
       { userName?: string; challengeToken: string; credential: AuthenticationResponseJSON },
-      { user: unknown; accessToken: string; refreshToken: string }
+      { user?: { userName?: string }; accessToken: string; refreshToken: string }
     >('auth/passkeys/login/verify', { userName, challengeToken, credential }, 'POST');
     Storage.set('AccessToken', result.accessToken);
     Storage.set('RefreshToken', result.refreshToken);

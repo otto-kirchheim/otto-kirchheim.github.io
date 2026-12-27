@@ -9,6 +9,7 @@ const {
   startAuthenticationMock,
   beginPasskeyLoginMock,
   setPasswordWithPasskeyMock,
+  getPasskeysMock,
   getUserCookieMock,
   getPasskeyErrorMessageMock,
   resetTokenStateMock,
@@ -20,6 +21,7 @@ const {
   startAuthenticationMock: vi.fn(),
   beginPasskeyLoginMock: vi.fn(),
   setPasswordWithPasskeyMock: vi.fn(),
+  getPasskeysMock: vi.fn(),
   getUserCookieMock: vi.fn(),
   getPasskeyErrorMessageMock: vi.fn(),
   resetTokenStateMock: vi.fn(),
@@ -41,6 +43,7 @@ vi.mock('@/shared/api/apiService', () => ({
   authApi: {
     beginPasskeyLogin: beginPasskeyLoginMock,
     setPasswordWithPasskey: setPasswordWithPasskeyMock,
+    getPasskeys: getPasskeysMock,
   },
 }));
 
@@ -94,6 +97,7 @@ describe('createModalPasskeySetPassword', () => {
     setupShowModalMock();
     browserSupportsWebAuthnMock.mockReturnValue(true);
     getUserCookieMock.mockReturnValue({ userName: 'max.mustermann' });
+    getPasskeysMock.mockResolvedValue([{ credentialId: 'cred-1' }]);
     Object.defineProperty(navigator, 'onLine', { value: true, writable: true, configurable: true });
   });
 
@@ -108,7 +112,11 @@ describe('createModalPasskeySetPassword', () => {
     await getSubmit()({ preventDefault: vi.fn() } as unknown as Event);
 
     expect(beginPasskeyLoginMock).toHaveBeenCalledWith('max.mustermann');
-    expect(startAuthenticationMock).toHaveBeenCalledWith({ optionsJSON: { fake: true }, useBrowserAutofill: false });
+    // Nur die eigenen Passkeys anbieten: die Login-Optionen nennen keine.
+    expect(startAuthenticationMock).toHaveBeenCalledWith({
+      optionsJSON: { fake: true, allowCredentials: [{ id: 'cred-1', type: 'public-key' }] },
+      useBrowserAutofill: false,
+    });
     expect(setPasswordWithPasskeyMock).toHaveBeenCalledWith({ id: 'cred-1' }, 'ct-1', 'SicheresPasswort1');
     expect(resetTokenStateMock).toHaveBeenCalledTimes(1);
     expect(hideMock).toHaveBeenCalledTimes(1);

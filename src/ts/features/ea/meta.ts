@@ -14,6 +14,8 @@ export const eaMeta: FeatureMeta = {
   resources: [
     {
       key: 'EA',
+      // Der Server verlangt die EWT-Verknuepfung, sobald es am Tag eine EWT gibt.
+      nach: 'EWT',
       storageKey: 'dataEA',
       tableId: 'tableEA',
       beschreibung: 'Entgeltausgleich',
