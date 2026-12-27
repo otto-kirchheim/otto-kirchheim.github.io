@@ -15,6 +15,7 @@ import type { IVorgabenU, TResourceKey, TSaveStatus } from '@/types';
 import { profileApi } from '@/shared/api/apiService';
 import normalizeResourceRows from '@/shared/lib/ressource/normalizeResourceRows';
 import Storage from '../storage/Storage';
+import { merkeBenutzer } from '../storage/benutzerStand';
 import type { TStorageData } from '../storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
 import mergeVisibleResourceRows from '@/shared/lib/ressource/mergeVisibleResourceRows';
@@ -225,6 +226,16 @@ export function cancelAllPending(resetStatus = true): void {
       setStatus(key, 'idle');
     }
   }
+}
+
+/**
+ * Wartet, bis kein Request einer Ressource mehr laeuft: seine Antwort schriebe sonst in den Stand danach (z. B. eines
+ * anderen Benutzers). Vorher `cancelAllPending`, damit keiner nachfolgt.
+ */
+export async function warteAufRequests(): Promise<void> {
+  const laufend = () => [...resourceStates.values()].flatMap(state => (state.request ? [state.request] : []));
+  // Wiederholt: ein Aufrufer, der schon auf seinen Vorgaenger wartet, beginnt erst nach dessen Ende.
+  for (let offen = laufend(); offen.length > 0; offen = laufend()) await Promise.allSettled(offen);
 }
 
 /**
@@ -519,12 +530,15 @@ async function sendeRessource(resource: TResourceKey, includeDeletes: boolean): 
   );
 
   setStatus(resource, 'saving');
+  // Nach Abmelden oder Benutzerwechsel gehoert die Antwort niemandem mehr: nichts schreiben.
+  const derselbeBenutzer = merkeBenutzer();
 
   const monat = Storage.get<number>('Monat', { check: true });
   const jahr = Storage.get<number>('Jahr', { check: true });
 
   try {
     const bulkResult = await sendBulk(resource, table, changes, monat, jahr);
+    if (!derselbeBenutzer()) return setStatus(resource, 'idle');
     // Loesungsvorschlag je Fehlerklasse einmal hier anhaengen: Zeilen-Tooltip und Fehlerdialog zeigen ihn gleich.
     const result = { ...bulkResult, errors: bulkResult.errors.map(mitLoesungshinweis) };
 
@@ -609,6 +623,7 @@ async function sendeRessource(resource: TResourceKey, includeDeletes: boolean): 
 
     setStatus(resource, 'saved');
   } catch (err: unknown) {
+    if (!derselbeBenutzer()) return setStatus(resource, 'idle');
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`AutoSave ${resource} fehlgeschlagen:`, msg);
     setStatus(resource, 'error', msg);
@@ -626,7 +641,8 @@ async function sendeRessource(resource: TResourceKey, includeDeletes: boolean): 
     const hasQueuedChanges = state.queuedDuringSave;
     state.queuedDuringSave = false;
     if (hasQueuedChanges) {
-      void saveResourceNow(resource, includeDeletes);
+      // Nach einem Wechsel stammt das Nachlaufende vom neuen Benutzer: dessen Loeschungen nie ungefragt senden.
+      void saveResourceNow(resource, includeDeletes && derselbeBenutzer());
     }
   }
 }
@@ -646,10 +662,12 @@ async function saveSettingsNow(): Promise<void> {
   }
 
   setStatus('settings', 'saving');
+  const derselbeBenutzer = merkeBenutzer();
 
   try {
     const vorgabenU = Storage.get<IVorgabenU>('VorgabenU', { check: true });
     const result = await profileApi.updateMyProfile(vorgabenU);
+    if (!derselbeBenutzer()) return setStatus('settings', 'idle');
     if (result.updatedAt) {
       Storage.setWithTimestamp('VorgabenU', result.data, dayjs(result.updatedAt).valueOf());
     } else {
@@ -658,6 +676,7 @@ async function saveSettingsNow(): Promise<void> {
     vergissOffeneEinstellungen();
     setStatus('settings', 'saved');
   } catch (err: unknown) {
+    if (!derselbeBenutzer()) return setStatus('settings', 'idle');
     const msg = err instanceof Error ? err.message : String(err);
     console.error('AutoSave Einstellungen fehlgeschlagen:', msg);
     // Kein Snackbar: `setStatus('error', msg)` treibt den Tooltip von `AutoSaveBadge` mit derselben

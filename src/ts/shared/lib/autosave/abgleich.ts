@@ -6,6 +6,7 @@
 
 import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import { getHook } from '@/shared/lib/feature/hookRegistry';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { istKonfliktOffen } from './konfliktStatus';
 
 /** Offline gestartet: die Daten wurden in dieser Sitzung noch nicht geladen. */
@@ -47,8 +48,10 @@ async function laden(): Promise<boolean> {
   const hook = getHook('session:load-month');
   if (!hook) return true;
   const { monat, jahr } = getStoredMonatJahr();
+  const derselbeBenutzer = merkeBenutzer();
   try {
-    return (await hook(monat, jahr)) !== false;
+    // Eine verworfene Antwort (Abmelden, Benutzerwechsel) ist kein Abgleich.
+    return (await hook(monat, jahr)) !== false && derselbeBenutzer();
   } catch (err: unknown) {
     console.error('[Abgleich] Laden vor dem Speichern fehlgeschlagen:', err);
     return false;

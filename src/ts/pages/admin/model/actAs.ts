@@ -3,7 +3,7 @@ import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
 import { resourceDefs } from '@/shared/lib/ressource/resourceConfig';
 import { invokeHook } from '@/shared/lib/feature';
 import { laufenderAbgleich } from '@/shared/lib/autosave/abgleich';
-import { cancelAllPending } from '@/shared/lib/autosave/autoSave';
+import { cancelAllPending, warteAufRequests } from '@/shared/lib/autosave/autoSave';
 import { hatUngespeichertes, sichereVorVerlassen } from '@/shared/lib/autosave/sichereVorVerlassen';
 import type { CustomHTMLTableElement } from '@/types';
 import { setActAsUser } from '../api/api';
@@ -17,6 +17,8 @@ export function clearLoadedUserResourceCache(): void {
   for (const resource of resourceDefs()) Storage.remove(resource.storageKey as TStorageData);
   Storage.remove('datenBerechnung');
   Storage.remove('dataServer');
+  // Ein noch nicht verbrauchter Vermerk liesse das Laden des neuen Benutzers lokale Daten ueberschreiben.
+  Storage.remove('Jahreswechsel');
 }
 
 /** Verwirft Timer und Tabellenzeilen des bisherigen Benutzers: nichts davon darf unter dem neuen gesendet werden. */
@@ -35,8 +37,11 @@ function verwerfeStandImSpeicher(): void {
  */
 export async function loadUserDataForAdminSelection(userId: string | null, userName?: string): Promise<void> {
   if (hatUngespeichertes('benutzerwechsel') && !(await sichereVorVerlassen('benutzerwechsel'))) return;
-  // Ein laufendes Laden schriebe sonst Daten des bisherigen Benutzers in den geleerten Cache.
+  // Erst abwarten, was fuer den bisherigen Benutzer laeuft. Uebrige Ladevorgaenge verwerfen ihre Antwort selbst
+  // (`merkeBenutzer` in `loadUserDaten`).
   await laufenderAbgleich();
+  cancelAllPending();
+  await warteAufRequests();
 
   // Die Knoepfe eines offenen Konflikts wirkten sonst mit dessen Serverstand auf den neuen Benutzer.
   invokeHook('session:discard-conflict');

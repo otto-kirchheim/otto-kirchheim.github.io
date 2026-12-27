@@ -145,6 +145,20 @@ describe('saveDaten', () => {
     expect(mockOffline.vormerken).not.toHaveBeenCalledWith('settings');
   });
 
+  it('schreibt die Profil-Antwort nach einem Benutzerwechsel nicht mehr', async () => {
+    mockUpdateMyProfile.mockImplementation(async () => {
+      Storage.set('actAsUserId', 'anderer');
+      Storage.set('VorgabenU', { Pers: { Vorname: 'Fremd' } });
+      return { data: mockUserData, updatedAt: '2026-03-07T12:00:00.000Z' };
+    });
+    button.id = 'btnSaveEinstellungen';
+
+    await saveDaten(button);
+
+    expect(Storage.get('VorgabenU')).toEqual({ Pers: { Vorname: 'Fremd' } });
+    expect(mockClearLoading).toHaveBeenCalledWith('btnSaveEinstellungen');
+  });
+
   it('gleicht vor dem Senden ab', async () => {
     const reihenfolge: string[] = [];
     mockOffline.synchronisiere.mockImplementation(async () => {

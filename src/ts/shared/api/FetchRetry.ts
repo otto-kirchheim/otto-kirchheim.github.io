@@ -421,6 +421,7 @@ export async function getServerUrl(): Promise<string> {
  * @param data - Optionaler JSON-Body.
  * @param method - HTTP-Methode; Standard `GET`.
  * @param retry - Anzahl bisheriger Token-Refresh-Wiederholungen; nur der rekursive Aufruf setzt sie größer als 0.
+ * @param actAsUserId - Act-as-Ziel beim Aufruf; nur der rekursive Aufruf gibt es vor.
  * @returns Antwort-Envelope mit `data`, `success`, `statusCode` und `message`.
  * @throws {Error} Bei veralteter App-Version, fehlender Verbindung, zu vielen Token-Fehlern oder Fetch-Fehlern.
  */
@@ -429,6 +430,9 @@ export async function FetchRetry<I, T>(
   data?: I,
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   retry = 0,
+  // Vor dem ersten `await` gelesen und an Wiederholungen weitergereicht: ein Request geht sonst nach einem
+  // Benutzerwechsel mit den Daten des bisherigen unter dem neuen raus.
+  actAsUserId = getActAsUserIdFromStorage(),
 ): Promise<FetchRetryResponse<T>> {
   if (versionOutdated) throw new Error('Version veraltet – bitte App aktualisieren');
 
@@ -439,7 +443,7 @@ export async function FetchRetry<I, T>(
     const existingRequest = singleFlightRequests.get(requestKey);
     if (existingRequest) return existingRequest as Promise<FetchRetryResponse<T>>;
 
-    const requestPromise = executeFetchRetry<I, T>(UrlPath, data, method, retry).finally(() => {
+    const requestPromise = executeFetchRetry<I, T>(UrlPath, data, method, retry, 0, actAsUserId).finally(() => {
       singleFlightRequests.delete(requestKey);
     });
 
@@ -447,7 +451,7 @@ export async function FetchRetry<I, T>(
     return requestPromise;
   }
 
-  return executeFetchRetry<I, T>(UrlPath, data, method, retry);
+  return executeFetchRetry<I, T>(UrlPath, data, method, retry, 0, actAsUserId);
 }
 
 /**
@@ -460,6 +464,7 @@ export async function FetchRetry<I, T>(
  * @param method - HTTP-Methode; Standard `GET`.
  * @param retry - Anzahl bisheriger Token-Refresh-Wiederholungen; mehr als 2 bricht ab.
  * @param serverRetry - Anzahl bisheriger Wiederholungen wegen nicht erreichbarem Server.
+ * @param actAsUserId - Act-as-Ziel, unter dem der Request begonnen hat.
  * @returns Antwort-Envelope mit `data`, `success`, `statusCode` und `message`.
  * @throws {Error} Ohne Internetverbindung, bei zu vielen Token-Fehlern oder Fetch-Fehlern.
  */
@@ -469,6 +474,7 @@ async function executeFetchRetry<I, T>(
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET',
   retry = 0,
   serverRetry = 0,
+  actAsUserId: string | null = null,
 ): Promise<FetchRetryResponse<T>> {
   if (!navigator.onLine) throw new Error('Keine Internetverbindung');
   if (retry > 2) throw new Error('Zu viele Tokenfehler');
@@ -486,7 +492,6 @@ async function executeFetchRetry<I, T>(
     headers.set('Authorization', `Bearer ${accessToken}`);
   }
 
-  const actAsUserId = getActAsUserIdFromStorage();
   if (actAsUserId && shouldAttachActAsHeader(UrlPath)) headers.set('x-act-as-user-id', actAsUserId);
 
   headers.set('x-client-version', import.meta.env.APP_VERSION);
@@ -515,7 +520,7 @@ async function executeFetchRetry<I, T>(
 
     if (shouldRetryWithRefresh(UrlPath, response.status)) {
       await refreshAccessTokenSingleFlight(retry);
-      return await FetchRetry(UrlPath, data, method, retry + 1);
+      return await FetchRetry(UrlPath, data, method, retry + 1, actAsUserId);
     }
 
     // Der Server hat das erneuerte Token angenommen: keine Refresh-Schleife.
@@ -534,7 +539,7 @@ async function executeFetchRetry<I, T>(
   } catch (error: unknown) {
     if (!serverReachable && serverRetry < 3) {
       if (serverRetry === 2) invalidateServerCache();
-      return executeFetchRetry(UrlPath, data, method, retry, serverRetry + 1);
+      return executeFetchRetry(UrlPath, data, method, retry, serverRetry + 1, actAsUserId);
     }
     console.error('Fetch error occurred:', error);
     throw new Error(

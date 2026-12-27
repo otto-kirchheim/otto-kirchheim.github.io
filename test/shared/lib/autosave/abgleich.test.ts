@@ -59,6 +59,19 @@ describe('gleicheAb', () => {
     expect(laden).toHaveBeenCalledTimes(1);
   });
 
+  it('zaehlt ein Laden nicht, waehrend dessen der Benutzer gewechselt wurde', async () => {
+    const laden = vi.fn(async () => {
+      Storage.set('actAsUserId', 'anderer');
+      return true;
+    });
+    registerHook('session:load-month', laden);
+    merkeLadenOffen();
+
+    expect(await gleicheAb(() => true, sichere)).toBe(false);
+    expect(await gleicheAb(() => true, sichere)).toBe(true);
+    expect(laden).toHaveBeenCalledTimes(2);
+  });
+
   it('versucht es nach einem Ladefehler erneut', async () => {
     const laden = ladeHook(false);
     merkeLadenOffen();

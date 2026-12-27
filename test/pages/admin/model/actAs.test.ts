@@ -53,8 +53,11 @@ describe('actAs utilities', () => {
       Storage.set('datenBerechnung', {});
       Storage.set('VorgabenUOffen', 1);
       Storage.set('dataServer', {});
+      Storage.set('Jahreswechsel', true);
 
       clearLoadedUserResourceCache();
+
+      expect(Storage.get('Jahreswechsel')).toBeNull();
 
       expect(Storage.get('VorgabenU')).toBeNull();
       expect(Storage.get('VorgabenUOffen')).toBeNull();

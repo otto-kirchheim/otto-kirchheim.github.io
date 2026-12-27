@@ -54,6 +54,7 @@ import {
   scheduleAutoSave,
   setAutoSaveDelay,
   setAutoSaveEnabled,
+  warteAufRequests,
 } from '@/shared/lib/autosave/autoSave';
 import { clearAllHooks, registerHook } from '@/shared/lib/feature';
 import { ladenErledigt, merkeAbgleichOffen } from '@/shared/lib/autosave/abgleich';
@@ -1246,6 +1247,91 @@ describe('autoSave', () => {
 
       expect(mockBzBulk).toHaveBeenCalled();
       expect(getResourceStatus('BZ').status).toBe('saved');
+    });
+  });
+
+  describe('warteAufRequests mit wartendem Aufrufer', () => {
+    it('wartet auch auf den Request, der erst nach dem laufenden beginnt', async () => {
+      Storage.set('VorgabenU', { test: true });
+      const antworten: ((wert: unknown) => void)[] = [];
+      mockUpdateMyProfile.mockImplementation(
+        () =>
+          new Promise(resolve => {
+            antworten.push(resolve);
+          }),
+      );
+      const beide = Promise.all([flushResource('settings'), flushResource('settings')]);
+      cancelAllPending();
+      let fertig = false;
+      const warten = warteAufRequests().then(() => {
+        fertig = true;
+      });
+
+      antworten[0]({ data: { test: true } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(antworten).toHaveLength(2);
+      expect(fertig).toBe(false);
+
+      antworten[1]({ data: { test: true } });
+      await Promise.all([beide, warten]);
+      expect(fertig).toBe(true);
+    });
+  });
+
+  describe('Antwort nach Abmelden', () => {
+    it('schreibt weder Profil noch Tabellenzeilen zurueck', async () => {
+      Storage.set('Benutzer', 'A');
+      Storage.set('Monat', 3);
+      Storage.set('Jahr', 2025);
+      Storage.set('VorgabenU', { test: true });
+      createMockTable('tableBZ', { create: [{ Beginn: '2025-03-10T10:00:00.000Z' }], update: [], delete: [] }, [
+        { _state: 'new', cells: { Beginn: '2025-03-10T10:00:00.000Z' } },
+      ]);
+      mockUpdateMyProfile.mockImplementation(async () => {
+        localStorage.clear();
+        return { data: { test: true } };
+      });
+      mockBzBulk.mockImplementation(async () => {
+        localStorage.clear();
+        throw new Error('Logout');
+      });
+
+      await flushResource('settings');
+      Storage.set('Benutzer', 'A');
+      Storage.set('Monat', 3);
+      Storage.set('Jahr', 2025);
+      await flushResource('BZ');
+
+      expect(Storage.check('VorgabenU')).toBe(false);
+      expect(Storage.check('dataBZ')).toBe(false);
+      expect(getResourceStatus('settings').status).toBe('idle');
+      expect(getResourceStatus('BZ').status).toBe('idle');
+    });
+  });
+
+  describe('warteAufRequests', () => {
+    it('ist erst erfuellt, wenn der laufende Request beantwortet ist', async () => {
+      Storage.set('VorgabenU', { test: true });
+      let antworte: (wert: unknown) => void = () => {};
+      mockUpdateMyProfile.mockImplementation(
+        () =>
+          new Promise(resolve => {
+            antworte = resolve;
+          }),
+      );
+      const speichern = flushResource('settings');
+      cancelAllPending();
+      let fertig = false;
+      const warten = warteAufRequests().then(() => {
+        fertig = true;
+      });
+
+      await Promise.resolve();
+      expect(fertig).toBe(false);
+
+      antworte({ data: { test: true } });
+      await Promise.all([speichern, warten]);
+      expect(fertig).toBe(true);
     });
   });
 

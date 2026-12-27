@@ -29,6 +29,7 @@ import {
   markiereEinstellungenOffen,
   vergissOffeneEinstellungen,
 } from '@/shared/lib/storage/offeneEinstellungen';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 
 /**
  * Vergleicht zwei Einstellungsstände per JSON-Serialisierung.
@@ -124,6 +125,7 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
   buttonDisable(true);
   // Bei offenem Konflikt bleiben die Knoepfe gesperrt, bis der Benutzer gewaehlt hat.
   let gesperrtLassen = false;
+  const derselbeBenutzer = merkeBenutzer();
 
   try {
     const previousUserData = Storage.get<IVorgabenU>('VorgabenU', { check: true });
@@ -201,8 +203,13 @@ export default async function saveDaten(button: HTMLButtonElement | null): Promi
     //     betroffene Tabelle aus dem DOM entfernen, bevor ihre Änderungen gesendet wurden).
     await zeigeTabs(previousUserData, userData);
 
+    // Abgemeldet oder Benutzer gewechselt: das gesammelte Profil gehoert dem vorherigen.
+    if (!derselbeBenutzer()) return;
+
     // 3. Profil nur bei Änderungen speichern
     const profileResult = settingsNeedsSync && userData ? await profileApi.updateMyProfile(userData) : null;
+
+    if (!derselbeBenutzer()) return;
 
     // 4. Server-normalisierte Profilwerte zurück in den lokalen Zustand übernehmen.
     if (profileResult?.updatedAt) {

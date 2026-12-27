@@ -724,6 +724,35 @@ describe('FetchRetry.ts', () => {
       expect((requestInit.headers as Headers).get('Authorization')).toBe(`Bearer ${refreshedToken}`);
     });
 
+    it('should keep the act-as target of the call when it changes during the token refresh', async () => {
+      const token = (sekunden: number) =>
+        `header.${btoa(JSON.stringify({ exp: Math.floor((MOCK_DATE_NOW + sekunden * 1000) / 1000) }))}.sig`;
+      let currentAccessToken = token(10);
+      localStorage.setItem('actAsUserId', JSON.stringify('user-a'));
+      (Storage.check as ReturnType<typeof vi.fn>).mockImplementation(() => true);
+      (Storage.get as ReturnType<typeof vi.fn>).mockImplementation((key: string) => {
+        if (key === 'AccessToken') return currentAccessToken;
+        if (key === 'RefreshToken') return 'refresh-token';
+        return null;
+      });
+      (tokenErneuern as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+        currentAccessToken = token(300);
+        localStorage.setItem('actAsUserId', JSON.stringify('user-b'));
+      });
+      (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => mockSuccessResponse,
+        headers: new Headers(),
+      });
+
+      await FetchRetry('user-profiles/me', {}, 'PUT');
+
+      const requestInit = (globalThis.fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
+      expect((requestInit.headers as Headers).get('x-act-as-user-id')).toBe('user-a');
+      localStorage.removeItem('actAsUserId');
+    });
+
     it('should share one refresh flight across parallel protected requests', async () => {
       const expiredToken = `header.${btoa(JSON.stringify({ exp: Math.floor((MOCK_DATE_NOW - 10_000) / 1000) }))}.sig`;
       const refreshedToken = `header.${btoa(JSON.stringify({ exp: Math.floor((MOCK_DATE_NOW + 300_000) / 1000) }))}.sig`;

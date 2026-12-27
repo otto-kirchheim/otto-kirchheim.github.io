@@ -16,6 +16,7 @@ import {
 } from '@/shared/lib/autosave/autoSave';
 import { ladenErledigt } from '@/shared/lib/autosave/abgleich';
 import { einstellungenOffenSeit } from '@/shared/lib/storage/offeneEinstellungen';
+import { merkeBenutzer } from '@/shared/lib/storage/benutzerStand';
 import { setKonfliktOffen } from '@/shared/lib/autosave/konfliktStatus';
 import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as buttonDisable } from '@/shared/ui/button-loading/buttonDisable';
@@ -88,10 +89,12 @@ export function verwerfeKonflikt(): void {
  *
  * @param monat - Angezeigter Monat (1-12); bestimmt die Tabellenfilter.
  * @param jahr - Zu ladendes Jahr; N gilt ab 2024, EA ab 2025.
- * @returns `false`, wenn die Serverdaten nicht geladen werden konnten (kein Abgleich erfolgt), sonst `true`.
+ * @returns `false`, wenn die Serverdaten nicht geladen werden konnten (kein Abgleich erfolgt), sonst `true` -- auch
+ *   wenn die Antwort nach Abmelden oder Benutzerwechsel verworfen wurde.
  */
 export default async function loadUserDaten(monat: number, jahr: number): Promise<boolean> {
   let userData: LoadedYearData | undefined;
+  const derselbeBenutzer = merkeBenutzer();
 
   try {
     userData = await loadAllYearData(jahr);
@@ -110,6 +113,9 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
   } finally {
     clearLoading('btnAuswaehlen');
   }
+
+  // Antwort fuer einen inzwischen abgemeldeten oder gewechselten Benutzer: nichts davon speichern oder anzeigen.
+  if (!derselbeBenutzer()) return true;
 
   // Vor allem, was unten AutoSave anstoesst: sonst verlangt das Senden einen zweiten Abgleich.
   ladenErledigt();
@@ -166,6 +172,9 @@ export default async function loadUserDaten(monat: number, jahr: number): Promis
   const datenBerechnung = await aktualisiereBerechnung(
     Object.fromEntries(resourceDefs().map(resource => [resource.key, rowsOf<unknown>(resource.key)])),
   );
+
+  // Der Lazy-Teil der Berechnung kann laenger dauern als ein Wechsel.
+  if (!derselbeBenutzer()) return true;
 
   if (vorhanden.length > 0) {
     sperreAutoSave();

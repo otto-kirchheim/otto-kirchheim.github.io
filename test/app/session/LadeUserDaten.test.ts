@@ -208,6 +208,22 @@ describe('loadUserDaten', () => {
     vi.clearAllMocks();
   });
 
+  it('verwirft die Antwort, wenn waehrend des Ladens der Benutzer gewechselt wurde', async () => {
+    let actAs = '';
+    storageGetMock.mockImplementation((key: string) => (key === 'actAsUserId' ? actAs : ''));
+    loadAllYearDataMock.mockImplementation(async () => {
+      actAs = 'anderer';
+      return { vorgabenU: { Pers: { Vorname: 'Fremd' } }, datenGeld: {}, timestamps: {} };
+    });
+
+    expect(await loadUserDaten(3, 2026)).toBe(true);
+
+    expect(storageSetMock).not.toHaveBeenCalled();
+    expect(storageSetWithTimestampMock).not.toHaveBeenCalled();
+    expect(createSnackBarMock).not.toHaveBeenCalled();
+    storageGetMock.mockReset();
+  });
+
   it('zeigt Fehler-Snackbar wenn loadAllYearData fehlschlaegt', async () => {
     loadAllYearDataMock.mockImplementation(async () => {
       throw new Error('offline');
