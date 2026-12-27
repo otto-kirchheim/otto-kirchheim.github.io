@@ -228,6 +228,7 @@ describe('overwriteUserDaten', () => {
           N: { 3: [{ n: 1 }] },
         };
       if (key === 'Monat') return 3;
+      if (key === 'Jahr') return 2023;
       return undefined;
     });
 

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import '@/app/features';
+import Storage from '@/shared/lib/storage/Storage';
 import { featureRegistry } from '@/shared/lib/feature';
 import {
   isRowInMonat,
@@ -16,6 +17,14 @@ describe('resourceConfig (aus meta.resources der Features)', () => {
   beforeEach(() => {
     // Der Test veraendert die Registry nicht; das Manifest aus dem Import bleibt bestehen.
     expect(featureRegistry.metas()).toHaveLength(4);
+    Storage.set('Jahr', 2026);
+  });
+
+  it('EWT ueber Silvester gehoert je Jahr zu Dezember bzw. Januar', () => {
+    const row = { Tag: '2026-12-31', Buchungstag: '2027-01-01' };
+    expect(resourceDef('EWT').monatOf(row)).toBe(12);
+    Storage.set('Jahr', 2027);
+    expect(resourceDef('EWT').monatOf(row)).toBe(1);
   });
 
   it('liefert Schluessel, Storage-Keys und Tabellen-Ids der vier Features in Feature-Reihenfolge', () => {

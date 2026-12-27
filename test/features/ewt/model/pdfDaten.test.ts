@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
-import { ewtAbgeleiteteWerte, ewtZeileDruckbar } from '@/features/ewt/model/pdfDaten';
+import { baueEwtPdfDaten, ewtAbgeleiteteWerte, ewtZeileDruckbar } from '@/features/ewt/model/pdfDaten';
+import { VorgabenUMock } from '@test/mockData';
 
 describe('ewtAbgeleiteteWerte', () => {
   it('berechnet DauerWohnung/DauerErsteTkgSt als HH:mm-Zeitspanne', () => {
@@ -111,5 +112,32 @@ describe('ewtZeileDruckbar', () => {
     expect(
       ewtZeileDruckbar(ewtAbgeleiteteWerte({ abWE: '06:00', anWE: '14:01', ab1E: '06:30', an1E: '13:30' }, false)),
     ).toBe(true);
+  });
+});
+
+describe('baueEwtPdfDaten ueber Silvester', () => {
+  const silvester = {
+    Tag: '2026-12-31',
+    Buchungstag: '2027-01-01',
+    Einsatzort: '',
+    Schicht: 'N',
+    abWE: '19:00',
+    anWE: '07:00',
+    berechnen: true,
+  };
+  const zeilen = (jahr: number, monat: number) =>
+    baueEwtPdfDaten({
+      monat,
+      jahr,
+      vorgabenU: VorgabenUMock,
+      vorgabenGeld: {} as never,
+      tabellen: { EWT: [silvester] },
+    }).Daten.EWT.length;
+
+  it('druckt die Schicht nur im Januar des Folgejahres', () => {
+    expect(zeilen(2027, 1)).toBe(1);
+    expect(zeilen(2027, 12)).toBe(0);
+    expect(zeilen(2026, 1)).toBe(0);
+    expect(zeilen(2026, 12)).toBe(0);
   });
 });

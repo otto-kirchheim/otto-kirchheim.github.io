@@ -53,6 +53,7 @@ function createTableMock(rows: IDatenEWT[]) {
 describe('persistEwtTableData', () => {
   beforeEach(() => {
     localStorage.clear();
+    Storage.set('Jahr', 2026);
     vi.clearAllMocks();
   });
 

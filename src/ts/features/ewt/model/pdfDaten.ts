@@ -146,8 +146,8 @@ function normalizeEwtSchichtForDownload(schicht: string): string {
  * @returns `Daten.EWT` in der Form der Vorlagen-Pipeline.
  */
 export function baueEwtPdfDaten(context: FeaturePdfContext): { Daten: IEwtPdfBody['Daten'] } {
-  const { monat, vorgabenU } = context;
-  const ewtRaw = pdfZeilen<IDatenEWT<string>>(context, 'EWT').filter(e => isEwtInMonat(e, monat, 'buchungstag'));
+  const { monat, jahr, vorgabenU } = context;
+  const ewtRaw = pdfZeilen<IDatenEWT<string>>(context, 'EWT').filter(e => isEwtInMonat(e, monat, 'buchungstag', jahr));
   // Beamter = TB !== 'Tarifkraft' (Konvention wie in calculateBerechnungRows.ts); Grundlage für
   // `BeamterUeber8Wohnung`, den einzigen feldübergreifenden Fall in `ewtAbgeleiteteWerte()`.
   const beamter = vorgabenU.Pers.TB !== 'Tarifkraft';

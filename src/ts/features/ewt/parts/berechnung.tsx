@@ -1,7 +1,7 @@
 import type { FeatureParts } from '@/shared/lib/feature';
 import type { IBerechnungMonatsErgebnis, IDatenEWT, IVorgabenBerechnungMonat } from '@/types';
 import dayjs from '@/shared/lib/date/configDayjs';
-import { getMonatFromEWTBuchungstag } from '@/shared/lib/date/getMonatFromItem';
+import { isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
 import { anzeige, currency } from '@/shared/lib/ressource/berechnungWerte';
 import { GruppenTitel, LabelTabelle, SchwellenZeilen } from '@/shared/ui/berechnung/berechnungBausteine';
 
@@ -36,7 +36,7 @@ const berechnung: FeatureParts['berechnung'] = {
     const bucket: Bucket = { A8: 0, A14: 0, A24: 0, S8: 0, S14: 0 };
 
     (rows.EWT as IDatenEWT[] | undefined)
-      ?.filter(value => getMonatFromEWTBuchungstag(value) === monat)
+      ?.filter(value => isEwtInMonat(value, monat, 'buchungstag'))
       .forEach(value => {
         const tagAnfang = dayjs(value.Tag);
         if (!tagAnfang.isValid()) return;

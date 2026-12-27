@@ -10,6 +10,7 @@ import type { IDatenEWT } from '@/shared/types';
 describe('getMonatFromItem', () => {
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem('Jahr', '2026');
   });
 
   afterEach(() => {
@@ -49,6 +50,28 @@ describe('getMonatFromItem', () => {
       expect(isEwtInMonat(ewt, 3)).toBe(true);
       expect(isEwtInMonat(ewt, 4)).toBe(true);
       expect(isEwtInMonat(ewt, 5)).toBe(false);
+    });
+  });
+
+  describe('isEwtInMonat ueber Silvester', () => {
+    const silvester = { Tag: '2026-12-31', Buchungstag: '2027-01-01' } as IDatenEWT;
+
+    it('altes Jahr: Dezember (Starttag), nicht Januar', () => {
+      expect(isEwtInMonat(silvester, 12, 'beide', 2026)).toBe(true);
+      expect(isEwtInMonat(silvester, 1, 'beide', 2026)).toBe(false);
+      expect(isEwtInMonat(silvester, 12, 'buchungstag', 2026)).toBe(false);
+    });
+
+    it('neues Jahr: Januar (Buchungstag), nicht Dezember', () => {
+      expect(isEwtInMonat(silvester, 1, 'buchungstag', 2027)).toBe(true);
+      expect(isEwtInMonat(silvester, 1, 'starttag', 2027)).toBe(false);
+      expect(isEwtInMonat(silvester, 12, 'beide', 2027)).toBe(false);
+    });
+
+    it('nimmt ohne Angabe das gewaehlte Jahr', () => {
+      localStorage.setItem('Jahr', '2027');
+      expect(isEwtInMonat(silvester, 1)).toBe(true);
+      expect(isEwtInMonat(silvester, 12)).toBe(false);
     });
   });
 

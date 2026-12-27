@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'bun:test';
+import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
 const { getMonatFromBZMock, getMonatFromBEMock, getMonatFromEWTMock, getMonatFromNMock } = (
   vi as typeof vi & { hoisted: <T>(factory: () => T) => T }
@@ -21,9 +21,12 @@ vi.mock('@/shared/lib/ressource/normalizeResourceRows', () => ({
 }));
 
 import '@/app/features';
+import Storage from '@/shared/lib/storage/Storage';
 import { rowMatchesMonth, countByMonth, healUnchangedRowsAgainstServer } from '@/app/session/loadUserDaten.helpers';
 
 const ROW = { _id: 'x' };
+
+beforeEach(() => Storage.set('Jahr', 2026));
 
 describe('rowMatchesMonth', () => {
   describe('dataBZ', () => {

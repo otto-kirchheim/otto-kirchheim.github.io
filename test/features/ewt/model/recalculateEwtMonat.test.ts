@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'bun:test';
 
+import Storage from '@/shared/lib/storage/Storage';
 import type { IDatenEWT } from '@/shared/types';
 
 const {
@@ -54,6 +55,7 @@ function createData(Tag: string, overrides: Partial<IDatenEWT> = {}): IDatenEWT 
 describe('recalculateEwtMonat', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Storage.set('Jahr', 2026);
   });
 
   it('behält beim Berechnen die restlichen Jahresdaten im Table-State', () => {

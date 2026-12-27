@@ -6,6 +6,7 @@
 import type { IDatenEWT, TEwtFilter } from '@/types';
 import dayjs from './configDayjs';
 import Storage from '../storage/Storage';
+import { getStoredMonatJahr } from './dateStorage';
 
 /**
  * Monat des Starttags einer EWT (`Tag`).
@@ -29,17 +30,28 @@ export function getMonatFromEWTBuchungstag(item: IDatenEWT): number {
 }
 
 /**
- * Prüft, ob eine EWT in den Monat fällt.
+ * Prüft, ob eine EWT in den Monat fällt. Das Jahr zählt mit: geladen werden auch die Silvesterschichten des Vorjahres
+ * (Starttag 31.12., Buchungstag 01.01.), die nicht in den Dezember des neuen Jahres gehören -- und umgekehrt.
  *
  * @param item - EWT-Zeile.
  * @param monat - Monat (1-12).
  * @param mode - `'starttag'`, `'buchungstag'` oder `'beide'` (Standard: Start- oder Buchungstag passt).
+ * @param jahr - Jahr; Standard: das gewählte.
  * @returns `true`, wenn die EWT nach `mode` im Monat liegt.
  */
-export function isEwtInMonat(item: IDatenEWT, monat: number, mode: TEwtFilter = 'beide'): boolean {
-  if (mode === 'starttag') return getMonatFromEWT(item) === monat;
-  if (mode === 'buchungstag') return getMonatFromEWTBuchungstag(item) === monat;
-  return getMonatFromEWT(item) === monat || getMonatFromEWTBuchungstag(item) === monat;
+export function isEwtInMonat(
+  item: IDatenEWT,
+  monat: number,
+  mode: TEwtFilter = 'beide',
+  jahr: number = getStoredMonatJahr().jahr,
+): boolean {
+  const start = () => getMonatFromEWT(item) === monat && dayjs(item.Tag).year() === jahr;
+  const buchung = () =>
+    getMonatFromEWTBuchungstag(item) === monat && dayjs(item.Buchungstag || item.Tag).year() === jahr;
+
+  if (mode === 'starttag') return start();
+  if (mode === 'buchungstag') return buchung();
+  return start() || buchung();
 }
 
 /**

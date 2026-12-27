@@ -10,6 +10,12 @@ Dieses Changelog dokumentiert Aenderungen im Frontend.
   benutzten. Vorher wurde sie gespeichert, ihre Spalte fehlte im PDF, der Betrag zählte trotzdem in die Summe.
   Dieselbe Prüfung gilt für die anderen Kategorien mit Grenze (3 bzw. 1).
 
+### fix (EWT: Nachtschicht über Silvester)
+
+- Die Schicht vom 31.12. mit Buchungstag 01.01. steht in Tabelle, Berechnung und PDF im Januar des neuen Jahres und
+  nicht mehr in dessen Dezember oder im Januar des alten Jahres. Der Monatsfilter der EWT prüft jetzt auch das Jahr.
+  Braucht den passenden Backend-Stand.
+
 ## 2026-12-27 (1)
 
 ### fix (Passwort ändern meldet nicht mehr ab)

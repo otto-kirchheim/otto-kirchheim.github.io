@@ -25,6 +25,7 @@ function createRow(day: string): IDatenEWT {
 describe('getEwtDaten', () => {
   beforeEach(() => {
     localStorage.clear();
+    Storage.set('Jahr', 2026);
   });
 
   it('gibt [] zurueck wenn kein Benutzer vorhanden ist', () => {

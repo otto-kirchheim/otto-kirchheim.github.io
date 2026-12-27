@@ -2,7 +2,9 @@ import type { FeatureMeta } from '@/shared/lib/feature';
 import { createResourceApi } from '@/shared/api/resourceApi';
 import { periodFromDate } from '@/shared/lib/date/periodFromDate';
 import { ewtApi, ewtFromBackend } from './model/backend';
-import { getMonatFromEWT, isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
+import { getMonatFromEWT, getMonatFromEWTBuchungstag, isEwtInMonat } from '@/shared/lib/date/getMonatFromItem';
+import { getStoredMonatJahr } from '@/shared/lib/date/dateStorage';
+import dayjs from '@/shared/lib/date/configDayjs';
 import type { IDatenEWT } from '@/types';
 import { publishEvent } from '@/shared/lib/events/appEvents';
 import getEwtWindow from './model/getEwtWindow';
@@ -19,7 +21,13 @@ export const ewtMeta: FeatureMeta = {
       storageKey: 'dataE',
       tableId: 'tableE',
       beschreibung: 'EWT',
-      monatOf: row => getMonatFromEWT(row as IDatenEWT),
+      // Aus dem Vorjahr kommt nur die Silvesterschicht; im geladenen Jahr gehört sie zu ihrem Buchungsmonat.
+      monatOf: row => {
+        const ewt = row as IDatenEWT;
+        return dayjs(ewt.Tag).year() < getStoredMonatJahr().jahr
+          ? getMonatFromEWTBuchungstag(ewt)
+          : getMonatFromEWT(ewt);
+      },
       periodOf: row => periodFromDate((row as IDatenEWT).Tag, 'YYYY-MM-DD'),
       api: createResourceApi(ewtFromBackend, () => ewtApi),
       // Tabelle zeigt auch EWT, deren Buchungstag im Monat liegt.

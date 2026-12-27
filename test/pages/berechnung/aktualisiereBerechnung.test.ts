@@ -14,6 +14,7 @@ describe('aktualisiereBerechnung', () => {
   beforeEach(() => {
     localStorage.clear();
     Storage.set('datenBerechnung', {});
+    Storage.set('Jahr', 2026);
   });
 
   afterEach(() => {
@@ -208,6 +209,7 @@ describe('aktualisiereBerechnung', () => {
     Storage.set('dataE', []);
     Storage.set('dataN', [{ Tag: '05.06.2026', Zulagen: [{ Typ: '040', Wert: 1 }] } as IDatenN]);
     Storage.set('datenBerechnung', {});
+    Storage.set('Jahr', 2026);
 
     const result = await aktualisiereBerechnung();
     expect(result[6 as keyof IVorgabenBerechnung].N.F).toBe(1);
