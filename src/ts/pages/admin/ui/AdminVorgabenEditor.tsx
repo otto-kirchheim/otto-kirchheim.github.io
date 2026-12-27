@@ -15,6 +15,8 @@ import { DBButton, DBHeadingH5, DBStack } from '@db-ux/react-core-components';
 import { DbAuswahl, DbFeld } from '@/shared/ui/form/DbFeld';
 import { TB_VALUES } from '@otto-kirchheim/nebengeld-shared';
 
+const MONATE = Array.from({ length: 12 }, (_, index) => index + 1);
+
 /**
  * Editor für die Geld-Vorgaben (VorgabenGeld) je Jahr: Monatseinträge mit Beträgen pro Feld anlegen, ändern, speichern und löschen.
  */
@@ -149,13 +151,16 @@ export function AdminVorgabenEditor() {
     setMonthEntries([{ key: 1, value: letzterStand }]);
   }
 
+  const freieMonate = MONATE.filter(monat => !monthEntries.some(entry => entry.key === monat));
+
   /**
-   * Hängt einen leeren Monatseintrag mit dem nächsten Monat an (höchstens 12).
+   * Hängt einen leeren Monatseintrag an: der Monat nach dem letzten, sonst der erste freie.
    */
   function addMonthEntry() {
-    const nextMonth = Math.max(0, ...monthEntries.map(entry => entry.key)) + 1;
-    const boundedMonth = Math.min(12, nextMonth);
-    setMonthEntries(current => [...current, { key: boundedMonth, value: {} }]);
+    const folgemonat = Math.max(0, ...monthEntries.map(entry => entry.key)) + 1;
+    const key = freieMonate.includes(folgemonat) ? folgemonat : freieMonate[0];
+    if (key === undefined) return;
+    setMonthEntries(current => [...current, { key, value: {} }]);
   }
 
   /**
@@ -171,13 +176,13 @@ export function AdminVorgabenEditor() {
    * Ändert den Monat eines Eintrags; der Januar-Eintrag (Monat 1) bleibt unverändert.
    *
    * @param index - Index des Monatseintrags.
-   * @param month - Neuer Monat, auf 1–12 begrenzt.
+   * @param month - Neuer Monat (die Auswahl bietet nur freie Monate an).
    */
   function updateMonthKey(index: number, month: number) {
     setMonthEntries(current => {
       const next = [...current];
       if (next[index]?.key === 1) return current;
-      next[index] = { ...next[index], key: Math.max(1, Math.min(12, month || 1)) };
+      next[index] = { ...next[index], key: month };
       return next;
     });
   }
@@ -234,6 +239,15 @@ export function AdminVorgabenEditor() {
         message: 'Mindestens ein gueltiger Monatseintrag ist erforderlich.',
         status: 'error',
         timeout: 3000,
+      });
+      return;
+    }
+
+    if (new Set(parsed.map(entry => entry.key)).size !== parsed.length) {
+      createSnackBar({
+        message: 'Jeder Monat darf nur einmal vorkommen. Bitte den doppelten Eintrag entfernen.',
+        status: 'error',
+        timeout: 5000,
       });
       return;
     }
@@ -317,7 +331,7 @@ export function AdminVorgabenEditor() {
           variant="outlined"
           size="small"
           onClick={addMonthEntry}
-          disabled={loading || saving || !selectedYear}
+          disabled={loading || saving || !selectedYear || freieMonate.length === 0}
           data-disabler
         >
           Monat hinzufügen
@@ -328,7 +342,7 @@ export function AdminVorgabenEditor() {
         {monthEntries.length === 0 && <p className="farbe-gedaempft ohne-luft-unten">Keine Monatswerte vorhanden.</p>}
 
         {monthEntries.map((entry, index) => (
-          <Gruppe key={`${entry.key}-${index}`}>
+          <Gruppe key={index}>
             <DBStack
               direction="row"
               gap="none"
@@ -337,18 +351,21 @@ export function AdminVorgabenEditor() {
               className="luft-unten-xs"
             >
               <DBStack direction="row" gap="x-small" alignment="center">
-                <DbFeld
+                <DbAuswahl
                   beschriftung="Monat"
                   beschriftungZeigen
                   dicht
-                  type="number"
-                  min={1}
-                  max={12}
                   huelleStyle={{ width: '5.5rem' }}
                   value={entry.key}
-                  onChange={e => updateMonthKey(index, Number((e.target as HTMLInputElement).value))}
+                  onChange={e => updateMonthKey(index, Number((e.target as HTMLSelectElement).value))}
                   disabled={loading || saving || !selectedYear || entry.key === 1}
-                />
+                >
+                  {MONATE.filter(monat => monat === entry.key || freieMonate.includes(monat)).map(monat => (
+                    <option key={monat} value={monat}>
+                      {monat}
+                    </option>
+                  ))}
+                </DbAuswahl>
               </DBStack>
 
               <DBButton
@@ -366,7 +383,7 @@ export function AdminVorgabenEditor() {
 
             <div className="raster abstand-2">
               {GELD_FIELDS.map(field => (
-                <div className="sp-md-6 sp-xl-4" key={`${entry.key}-${field}`}>
+                <div className="sp-md-6 sp-xl-4" key={field}>
                   <DbFeld
                     beschriftung={field}
                     beschriftungZeigen
