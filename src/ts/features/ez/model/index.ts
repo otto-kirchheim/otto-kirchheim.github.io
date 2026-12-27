@@ -23,4 +23,5 @@ export {
   normalizeNebengeldZulagen,
   readNebengeldZulagenFromForm,
   validateNebengeldZulagen,
+  validateZulagenMonatsgrenze,
 } from './nebengeldZulagen';

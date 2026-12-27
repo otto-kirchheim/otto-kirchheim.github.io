@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import { dialog, haengeEin, meldung, tabelle } from './tabHelfer';
 import Storage from '@/shared/lib/storage/Storage';
+import { ZULAGEN_CATALOG, ZulageCategory } from '@/shared/lib/zulagen/zulagenCatalog';
+import { VorgabenUMock } from '@test/mockData';
 import type { IDatenEWT, IDatenN } from '@/types';
 
 const { NebenTab } = await import('@/features/ez/ui/NebenTab');
@@ -89,5 +91,35 @@ describe('Nebenbezug bearbeiten', () => {
 
     expect(gespeichert()).toHaveLength(1);
     expect(gespeichert()[0]).toMatchObject({ Tag: '12.03.2026', Beginn: '08:00', Auftragsnummer: '987654321' });
+  });
+});
+
+describe('Nebenbezug, Grenze je Monat', () => {
+  // Sieben andere Erschwerniszulagen an einem Tag des Monats; die 8. waere "824".
+  const benutzt = ZULAGEN_CATALOG.filter(
+    item => item.category === ZulageCategory.Erschwerniszulage && item.code !== '824',
+  )
+    .slice(0, 7)
+    .map(item => ({ Typ: item.code, Wert: 60 }));
+  const voll = {
+    dataN: [
+      { ...n('voll', '02.03.2026'), Zulagen: benutzt },
+      { ...n('a', '05.03.2026'), Zulagen: [] },
+    ],
+  };
+
+  it('speichert beim Bearbeiten keine 8. Erschwerniszulage', async () => {
+    await haengeEin(<NebenTab />, voll);
+    Storage.set('VorgabenU', {
+      ...VorgabenUMock,
+      Einstellungen: { ...VorgabenUMock.Einstellungen, benoetigteZulagen: ['824'] },
+    });
+    table().options.editing.editRow!(table().rows.array[1]);
+    const d = await dialog();
+    d.setze('zulage-824', '60');
+    d.absenden();
+
+    expect(meldung()).toContain('höchstens 7');
+    expect(table().rows.array[1].cells.Zulagen).toEqual([]);
   });
 });

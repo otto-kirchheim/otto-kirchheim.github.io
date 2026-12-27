@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, mock, vi } from 'bun:test';
 
+import { ZULAGEN_CATALOG, ZulageCategory } from '@/shared/lib/zulagen/zulagenCatalog';
 import type { IDatenN } from '@/shared/types';
 
 const { saveTableDataNMock, createSnackBarMock } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(
@@ -251,5 +252,51 @@ describe('addNebengeldTag', () => {
     expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'warning' }));
     expect(addMock).not.toHaveBeenCalled();
     expect(saveTableDataNMock).not.toHaveBeenCalled();
+  });
+
+  it('speichert keine 8. Erschwerniszulage im Monat und laesst die Auswahl stehen', async () => {
+    const addNebengeldTag = await loadAddNebengeldTag();
+
+    const data = createDataN('11.03.2026');
+    document.body.innerHTML = `
+      <form id="form">
+        <select id="Tag">
+          <option selected value='${JSON.stringify(data)}'>Tag</option>
+        </select>
+        <input data-zulage-input-code="824" value="60" />
+        <input id="AuftragN" value="NB-1" />
+      </form>
+    `;
+    const benutzt = ZULAGEN_CATALOG.filter(
+      item => item.category === ZulageCategory.Erschwerniszulage && item.code !== '824',
+    ).slice(0, 7);
+
+    const addMock = vi.fn();
+    const ftN = {
+      rows: {
+        add: addMock,
+        array: [
+          {
+            _state: 'unchanged',
+            cells: { ...createDataN('10.03.2026'), Zulagen: benutzt.map(item => ({ Typ: item.code, Wert: 60 })) },
+          },
+        ],
+      },
+    };
+
+    const form = document.querySelector<HTMLFormElement>('#form');
+    const select = form?.querySelector<HTMLSelectElement>('#Tag');
+    if (!form || !select) throw new Error('form not found');
+    select.selectedIndex = 0;
+
+    addNebengeldTag(form, ftN);
+
+    expect(createSnackBarMock).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 'warning', message: expect.stringContaining(benutzt[0].code) }),
+    );
+    expect(addMock).not.toHaveBeenCalled();
+    expect(saveTableDataNMock).not.toHaveBeenCalled();
+    expect(select.options[0].disabled).toBe(false);
+    expect(form.querySelector<HTMLInputElement>('#AuftragN')?.value).toBe('NB-1');
   });
 });

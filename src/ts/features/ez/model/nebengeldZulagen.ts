@@ -1,13 +1,21 @@
 import type { IDatenN, INebenZulage, IVorgabenU } from '@/types';
 import Storage from '@/shared/lib/storage/Storage';
+import dayjs from '@/shared/lib/date/configDayjs';
 import {
   ZULAGEN_CATALOG,
+  ZULAGEN_CATEGORY_MAX_SELECTIONS,
+  ZulageCategory,
   ZulageEntryUnit,
-  type ZulageCategory,
   type IZulageCatalogItem,
 } from '@/shared/lib/zulagen/zulagenCatalog';
 
 const zulagenCatalogByCode = new Map<string, IZulageCatalogItem>(ZULAGEN_CATALOG.map(item => [item.code, item]));
+
+const KATEGORIE_NAMEN: Record<ZulageCategory, string> = {
+  [ZulageCategory.Erschwerniszulage]: 'Erschwerniszulagen',
+  [ZulageCategory.LeistungspramieUndFahrentschaedigung]: 'Leistungsprämien/Fahrentschädigungen',
+  [ZulageCategory.Ganzkoerperreinigung]: 'Ganzkörperreinigung',
+};
 
 /**
  * Liest die in den Einstellungen als benötigt markierten Zulagen-Codes.
@@ -143,6 +151,48 @@ export function validateNebengeldZulagen(zulagen: INebenZulage[]): string[] {
   }
 
   return errors;
+}
+
+/**
+ * Prüft die Höchstzahl verschiedener Zulagen je Kategorie und Monat (z.B. 7 Erschwerniszulagen) -- mehr Spalten hat das
+ * PDF nicht. Abgelehnt wird nur, wenn der Eintrag selbst eine weitere Zulage in den Monat bringt; ein Monat, der schon
+ * darüber liegt, bleibt so bearbeitbar.
+ *
+ * @param rows - Tabellenzeilen; zum Löschen vorgemerkte und andere Monate zählen nicht.
+ * @param neu - Zu speichernder Eintrag (`Tag` als `DD.MM.YYYY`).
+ * @param bearbeitet - Zeile, die durch `neu` ersetzt wird.
+ * @returns Fehlermeldungen mit den schon benutzten Zulagen; leer, wenn zulässig.
+ */
+export function validateZulagenMonatsgrenze<TRow extends { _state?: string; cells: IDatenN }>(
+  rows: TRow[],
+  neu: Pick<IDatenN, 'Tag' | 'Zulagen'>,
+  bearbeitet?: TRow,
+): string[] {
+  const monat = dayjs(neu.Tag, 'DD.MM.YYYY');
+  const imMonat = (row: TRow) => row._state !== 'deleted' && dayjs(row.cells.Tag, 'DD.MM.YYYY').isSame(monat, 'month');
+  const codesVon = (item: Partial<IDatenN>) => normalizeNebengeldZulagen(item).map(zulage => zulage.Typ);
+
+  const andere = new Set(rows.filter(row => row !== bearbeitet && imMonat(row)).flatMap(row => codesVon(row.cells)));
+  const bisher = new Set(bearbeitet && imMonat(bearbeitet) ? codesVon(bearbeitet.cells) : []);
+  const neueCodes = codesVon(neu);
+  const inKategorie = (codes: Iterable<string>, category: ZulageCategory) =>
+    [...codes].filter(code => zulagenCatalogByCode.get(code)?.category === category);
+
+  const betroffen = new Set<ZulageCategory>();
+  for (const code of neueCodes) {
+    const category = zulagenCatalogByCode.get(code)?.category;
+    if (category && !andere.has(code) && !bisher.has(code)) betroffen.add(category);
+  }
+
+  return [...betroffen]
+    .filter(
+      category =>
+        inKategorie(new Set([...andere, ...neueCodes]), category).length > ZULAGEN_CATEGORY_MAX_SELECTIONS[category],
+    )
+    .map(category => {
+      const benutzt = inKategorie(andere, category).sort().join(', ');
+      return `${KATEGORIE_NAMEN[category]}: höchstens ${ZULAGEN_CATEGORY_MAX_SELECTIONS[category]} verschiedene je Monat. Schon benutzt: ${benutzt || 'keine'}.`;
+    });
 }
 
 /**

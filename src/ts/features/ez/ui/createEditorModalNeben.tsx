@@ -23,6 +23,7 @@ import {
   persistNebengeldTableData,
   readNebengeldZulagenFromForm,
   validateNebengeldZulagen,
+  validateZulagenMonatsgrenze,
 } from '../model';
 
 /**
@@ -309,6 +310,17 @@ export default function EditorModalNeben(row: CustomTable<IDatenN> | Row<IDatenN
           message: 'Nebenbezug<br/>Für diesen Tag existiert bereits ein Eintrag.',
           status: 'warning',
           timeout: 4000,
+          fixed: true,
+        });
+        return;
+      }
+
+      const limitErrors = validateZulagenMonatsgrenze(table.rows.array, values, row instanceof Row ? row : undefined);
+      if (limitErrors.length > 0) {
+        createSnackBar({
+          message: limitErrors.join('<br/>'),
+          status: 'warning',
+          timeout: 8000,
           fixed: true,
         });
         return;

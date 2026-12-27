@@ -2,6 +2,14 @@
 
 Dieses Changelog dokumentiert Aenderungen im Frontend.
 
+## 2026-12-27 (2)
+
+### fix (Nebenbezüge: höchstens 7 Erschwerniszulagen je Monat)
+
+- Anlegen und Bearbeiten lehnen eine 8. verschiedene Erschwerniszulage im Monat ab; die Meldung nennt die schon
+  benutzten. Vorher wurde sie gespeichert, ihre Spalte fehlte im PDF, der Betrag zählte trotzdem in die Summe.
+  Dieselbe Prüfung gilt für die anderen Kategorien mit Grenze (3 bzw. 1).
+
 ## 2026-12-27 (1)
 
 ### fix (Passwort ändern meldet nicht mehr ab)

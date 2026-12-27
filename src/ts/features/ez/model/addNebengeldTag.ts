@@ -3,11 +3,16 @@ import dayjs from '@/shared/lib/date/configDayjs';
 import { persistNebengeldTableData } from '.';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { IDatenN } from '@/types';
-import { formatNebengeldZulagen, readNebengeldZulagenFromForm, validateNebengeldZulagen } from './nebengeldZulagen';
+import {
+  formatNebengeldZulagen,
+  readNebengeldZulagenFromForm,
+  validateNebengeldZulagen,
+  validateZulagenMonatsgrenze,
+} from './nebengeldZulagen';
 
 /**
  * Übernimmt den im Add-Modal gewählten EWT-Tag samt Zulagen und Auftragsnummer als Nebengeld-Zeile und speichert die Tabelle.
- * Ungültige Zulagen oder ein bereits vorhandener Tag brechen mit einer Warnung ab. Die gewählte Option wird gesperrt und die nächste freie vorausgewählt.
+ * Ungültige Zulagen, zu viele verschiedene im Monat oder ein bereits vorhandener Tag brechen mit einer Warnung ab. Die gewählte Option wird gesperrt und die nächste freie vorausgewählt.
  *
  * @param form - Formular- oder Modal-Container mit `#Tag`, `#AuftragN` und den Zulagen-Inputs.
  * @param tableN - Nebengeld-Tabelle, der die Zeile hinzugefügt wird.
@@ -37,6 +42,17 @@ export default function addNebengeldTag(form: HTMLDivElement | HTMLFormElement, 
   const inputAuftragN = form.querySelector<HTMLInputElement>('#AuftragN');
   if (!inputAuftragN) throw new Error("Input element with ID 'AuftragN' not found");
   daten.Auftragsnummer = inputAuftragN.value;
+
+  const limitErrors = validateZulagenMonatsgrenze(tableN.rows.array, daten);
+  if (limitErrors.length > 0) {
+    createSnackBar({
+      message: limitErrors.join('<br/>'),
+      status: 'warning',
+      timeout: 8000,
+      fixed: true,
+    });
+    return;
+  }
 
   select.options[idN].selected = false;
   select.options[idN].disabled = true;
