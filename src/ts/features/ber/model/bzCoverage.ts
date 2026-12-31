@@ -1,30 +1,9 @@
 import type { IDatenBZ } from '@/types';
-import { B_WECHSEL_MINUTE, B_WECHSEL_STUNDE, getBereitschaftsZeitraumDaten } from '.';
+import { getBereitschaftsZeitraumDaten } from '.';
+import { istGrenze, zerlege } from './bzGrenzen';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { flushResource } from '@/shared/lib/autosave/autoSave';
 import { bereitschaftszeitraumApi } from './backend';
-
-// ─── Grenz-Hilfsfunktion ─────────────────────────────────────────────────────
-
-/**
- * Sucht die erste Grenze, an der Bereitschaftszeiträume getrennt werden (B-Wechselzeit oder Monatswechsel).
- *
- * @param start - Beginn des Bereichs (exklusiv).
- * @param end - Ende des Bereichs (exklusiv).
- * @returns Frühester Wechselzeitpunkt (nächste 08:00-Uhr-Grenze oder nächster Monatsbeginn) strikt zwischen `start` und `end`; `null`, wenn keiner im Bereich liegt.
- */
-function findFirstBoundaryInRange(
-  start: ReturnType<typeof dayjs>,
-  end: ReturnType<typeof dayjs>,
-): ReturnType<typeof dayjs> | null {
-  let eightB = start.startOf('day').hour(B_WECHSEL_STUNDE).minute(B_WECHSEL_MINUTE).second(0).millisecond(0);
-  if (!eightB.isAfter(start))
-    eightB = eightB.add(1, 'day').hour(B_WECHSEL_STUNDE).minute(B_WECHSEL_MINUTE).second(0).millisecond(0);
-  const monthB = start.startOf('month').add(1, 'month').startOf('day');
-  const candidates = [eightB, monthB].filter(b => b.isAfter(start) && b.isBefore(end));
-  if (!candidates.length) return null;
-  return candidates.reduce((a, b) => (a.isBefore(b) ? a : b));
-}
 
 /**
  * @param einsatzStart - Beginn des Einsatzes.
@@ -70,16 +49,18 @@ export async function getBzFuerEinsatz(
 // ─── Coverage-Typen ──────────────────────────────────────────────────────────
 
 export type BzCoverage =
-  | { kind: 'complete'; startBz: IDatenBZ; endBz: IDatenBZ }
+  // `alle`: lückenlose Kette von `startBz` bis `endBz`; ein Einsatz kann über drei Zeiträume gehen.
+  | { kind: 'complete'; startBz: IDatenBZ; endBz: IDatenBZ; alle: IDatenBZ[] }
+  // Bei `gap` und `partial` sind `startBz`/`endBz` die Zeiträume am Rand der Lücke.
   | { kind: 'gap'; startBz: IDatenBZ; endBz: IDatenBZ }
   | { kind: 'partial'; startBz: IDatenBZ | undefined; endBz: IDatenBZ | undefined }
   | { kind: 'none' };
 
-export type PartialResolution =
-  | { kind: 'extend-end'; updatedBz: IDatenBZ; newBz?: IDatenBZ }
-  | { kind: 'extend-start'; updatedBz: IDatenBZ; newBz?: IDatenBZ };
+export type PartialResolution = { kind: 'extend-end' | 'extend-start'; updatedBz: IDatenBZ; newBzs: IDatenBZ[] };
 
-export type GapResolution = { updatedStartBz: IDatenBZ; updatedEndBz: IDatenBZ };
+export type GapResolution =
+  | { kind: 'merge'; mergedBz: IDatenBZ; deletedBz: IDatenBZ }
+  | { kind: 'boundary'; updatedStartBz: IDatenBZ; updatedEndBz: IDatenBZ; newBzs: IDatenBZ[] };
 
 // ─── Sync-Absicherung ────────────────────────────────────────────────────────
 
@@ -95,7 +76,7 @@ export function isBzUnsynced(bz: IDatenBZ): boolean {
 
 /**
  * Erzwingt die Speicherreihenfolge "erst BZ, dann BE" auch für den bisher ungeprüften Fall einer
- * bereits 'complete' Coverage: Ist eine der beiden Grenz-BZ noch nicht synchronisiert (z.B. direkt
+ * bereits 'complete' Coverage: Ist einer der BZ noch nicht synchronisiert (z.B. direkt
  * nacheinander angelegt: BZ, dann BE), wird sie zuerst gespeichert. `flushResource` wirft nie (Fehler
  * werden intern von AutoSave behandelt/angezeigt, siehe `saveResourceNow`) -- schlägt der Sync
  * dennoch fehl, bleibt die Coverage unverändert und das bestehende Verhalten (BE ohne BZ-Referenz)
@@ -112,7 +93,7 @@ export async function ensureCompleteBzSynced(
   einsatzEnd: ReturnType<typeof dayjs>,
 ): Promise<BzCoverage> {
   if (coverage.kind !== 'complete') return coverage;
-  if (!isBzUnsynced(coverage.startBz) && !isBzUnsynced(coverage.endBz)) return coverage;
+  if (!coverage.alle.some(isBzUnsynced)) return coverage;
   await flushResource('BZ');
   return classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
 }
@@ -120,106 +101,136 @@ export async function ensureCompleteBzSynced(
 // ─── Coverage-Klassifikation ─────────────────────────────────────────────────
 
 /**
- * Klassifiziert, wie gut die Bereitschaftszeiträume den Einsatz abdecken: BZ, in dem Start bzw. Ende liegt, entscheidet die Art.
+ * Folgt ab `erster` den lückenlos angrenzenden Zeiträumen, bis `erreicht` zutrifft oder keiner mehr folgt.
+ *
+ * @param bzData - Nicht gelöschte BZ-Zeilen.
+ * @param erster - Ausgangszeitraum.
+ * @param richtung - `vor`: in Richtung Einsatzende, `zurueck`: in Richtung Einsatzbeginn.
+ * @param erreicht - Prüft, ob der zuletzt gefundene Zeitraum weit genug reicht.
+ * @returns Kette in Suchreihenfolge, beginnend mit `erster`.
+ */
+function kette(
+  bzData: IDatenBZ[],
+  erster: IDatenBZ,
+  richtung: 'vor' | 'zurueck',
+  erreicht: (bz: IDatenBZ) => boolean,
+): IDatenBZ[] {
+  const gefunden = [erster];
+  let letzter = erster;
+  while (!erreicht(letzter)) {
+    const naechster = bzData.find(bz => {
+      if (gefunden.includes(bz)) return false;
+      return richtung === 'vor'
+        ? dayjs(String(bz.Beginn)).isSame(dayjs(String(letzter.Ende)))
+        : dayjs(String(bz.Ende)).isSame(dayjs(String(letzter.Beginn)));
+    });
+    if (!naechster) break;
+    gefunden.push(naechster);
+    letzter = naechster;
+  }
+  return gefunden;
+}
+
+/**
+ * Klassifiziert, wie gut die Bereitschaftszeiträume den Einsatz abdecken: ausgehend vom BZ, in dem Start bzw. Ende
+ * liegt, werden angrenzende BZ mitgenommen.
  *
  * @param bzData - Nicht gelöschte BZ-Zeilen.
  * @param einsatzStart - Beginn des Einsatzes.
  * @param einsatzEnd - Ende des Einsatzes.
- * @returns `complete` (Start und Ende in gleichem/direkt angrenzendem BZ), `gap` (beide gefunden, aber nicht angrenzend), `partial` (nur eine Seite gedeckt) oder `none`.
+ * @returns `complete` (eine lückenlose Kette deckt den Einsatz), `gap` (beide Seiten gedeckt, dazwischen Lücke), `partial` (nur eine Seite gedeckt) oder `none`.
  */
 export function classifyBzCoverage(
   bzData: IDatenBZ[],
   einsatzStart: ReturnType<typeof dayjs>,
   einsatzEnd: ReturnType<typeof dayjs>,
 ): BzCoverage {
-  const startBz = bzData.find(bz => {
+  const ersterBz = bzData.find(bz => {
     const s = dayjs(String(bz.Beginn));
     const e = dayjs(String(bz.Ende));
     // Auf der Grenze zweier BZ zählt der Beginn zum folgenden, das Ende zum vorherigen (wie im Backend).
     return einsatzStart.isSameOrAfter(s) && einsatzStart.isBefore(e);
   });
-  const endBz = bzData.find(bz => {
+  const letzterBz = bzData.find(bz => {
     const s = dayjs(String(bz.Beginn));
     const e = dayjs(String(bz.Ende));
     return einsatzEnd.isAfter(s) && einsatzEnd.isSameOrBefore(e);
   });
+
+  const vorwaerts = ersterBz ? kette(bzData, ersterBz, 'vor', bz => !dayjs(String(bz.Ende)).isBefore(einsatzEnd)) : [];
+  const startBz = vorwaerts.at(-1);
+  if (ersterBz && !dayjs(String(startBz!.Ende)).isBefore(einsatzEnd))
+    return { kind: 'complete', startBz: ersterBz, endBz: startBz!, alle: vorwaerts };
+
+  const endBz = letzterBz
+    ? kette(bzData, letzterBz, 'zurueck', bz => !dayjs(String(bz.Beginn)).isAfter(einsatzStart)).at(-1)
+    : undefined;
   if (!startBz && !endBz) return { kind: 'none' };
-  if (startBz && endBz) {
-    const adjacent = startBz === endBz || dayjs(String(startBz.Ende)).isSame(dayjs(String(endBz.Beginn)));
-    return adjacent ? { kind: 'complete', startBz, endBz } : { kind: 'gap', startBz, endBz };
-  }
+  if (startBz && endBz) return { kind: 'gap', startBz, endBz };
   return { kind: 'partial', startBz, endBz };
 }
 
 // ─── Gap / Partial-Auflösung ─────────────────────────────────────────────────
 
+/** Neuer Zeitraum ohne Pause über einen Teil aus `zerlege`. */
+function neuerBz([von, bis]: [ReturnType<typeof dayjs>, ReturnType<typeof dayjs>]): IDatenBZ {
+  return { Beginn: von.toISOString(), Ende: bis.toISOString(), Pause: 0 };
+}
+
 /**
- * Schließt die Lücke zwischen zwei Bereitschaftszeiträumen.
+ * Schließt die Lücke zwischen zwei Bereitschaftszeiträumen. Kein BZ wird über eine Grenze (08:00, Monatsbeginn)
+ * gezogen: liegt ein Rand der Lücke darauf, bleibt dieser BZ unverändert.
  *
- * @param startBz - BZ, in dem der Einsatz beginnt.
- * @param endBz - BZ, in dem der Einsatz endet.
- * @returns Beide BZ, an der ersten Wechselgrenze in der Lücke aneinandergelegt; ohne Grenze reicht `startBz` bis
- * `endBz.Beginn`, und `endBz` bleibt unverändert (dasselbe Objekt).
+ * @param startBz - BZ vor der Lücke.
+ * @param endBz - BZ nach der Lücke.
+ * @returns `merge`: ohne Grenze in oder an der Lücke reicht ein BZ über beide (Pausen addiert), der andere entfällt.
+ * Es bleibt `startBz`, außer nur `endBz` ist schon auf dem Server: dann genügt ein Update statt Anlegen und Löschen.
+ * Sonst `boundary`: die BZ rücken bis zur jeweiligen Grenze auf, was dazwischen bleibt, wird neu (`newBzs`).
+ * Unveränderte BZ werden als dieselbe Zeile zurückgegeben.
  */
 export function resolveGap(startBz: IDatenBZ, endBz: IDatenBZ): GapResolution {
   const von = dayjs(String(startBz.Ende));
   const bis = dayjs(String(endBz.Beginn));
-  // Über den Monatswechsel wird nie verschmolzen, auch wenn er genau auf einem Rand der Lücke liegt.
-  const ersterMonatsBeginn = von.isSame(von.startOf('month')) ? von : von.startOf('month').add(1, 'month');
-  const boundary = ersterMonatsBeginn.isSameOrBefore(bis) ? ersterMonatsBeginn : findFirstBoundaryInRange(von, bis);
-  // Nicht verschmelzen: `endBz` lässt sich nicht löschen, solange Einsätze darauf verweisen, und ohne Löschen
-  // lehnt der Server die Verlängerung darüber hinweg als Überschneidung ab.
-  return {
-    updatedStartBz: { ...startBz, Ende: (boundary ?? bis).toISOString() },
-    updatedEndBz: boundary ? { ...endBz, Beginn: boundary.toISOString() } : endBz,
-  };
+  const teile = zerlege(von, bis);
+
+  if (teile.length === 1 && !istGrenze(von) && !istGrenze(bis)) {
+    const Pause = (startBz.Pause ?? 0) + (endBz.Pause ?? 0);
+    if (!startBz._id && endBz._id)
+      return { kind: 'merge', mergedBz: { ...endBz, Beginn: startBz.Beginn, Pause }, deletedBz: startBz };
+    return { kind: 'merge', mergedBz: { ...startBz, Ende: endBz.Ende, Pause }, deletedBz: endBz };
+  }
+
+  let updatedStartBz = startBz;
+  let updatedEndBz = endBz;
+  if (!istGrenze(von)) updatedStartBz = { ...startBz, Ende: teile.shift()![1].toISOString() };
+  if (!istGrenze(bis) && teile.length) updatedEndBz = { ...endBz, Beginn: teile.pop()![0].toISOString() };
+  return { kind: 'boundary', updatedStartBz, updatedEndBz, newBzs: teile.map(neuerBz) };
 }
 
 /**
- * Erweitert den vorhandenen Bereitschaftszeitraum bis zum Einsatzende bzw. rückwärts bis zum Einsatzbeginn.
+ * Erweitert den vorhandenen Bereitschaftszeitraum bis zum Einsatzende bzw. rückwärts bis zum Einsatzbeginn, höchstens
+ * bis zur nächsten Grenze (08:00, Monatsbeginn).
  *
  * @param coverage - `partial`-Coverage; mindestens eine Seite ist gesetzt.
  * @param einsatzStart - Beginn des Einsatzes.
  * @param einsatzEnd - Ende des Einsatzes.
- * @returns Erweiterter BZ (`updatedBz`); liegt eine Wechselgrenze dazwischen, zusätzlich ein neuer BZ (`newBz`) für den Rest.
+ * @returns Erweiterter oder unveränderter BZ (`updatedBz`) und je weiterem Abschnitt ein neuer BZ (`newBzs`).
  */
 export function resolvePartial(
   coverage: Extract<BzCoverage, { kind: 'partial' }>,
   einsatzStart: ReturnType<typeof dayjs>,
   einsatzEnd: ReturnType<typeof dayjs>,
 ): PartialResolution {
-  // Endet der BZ genau am Monatswechsel, wird er nicht darüber hinaus verlängert: der Rest ist ein eigener BZ.
-  const istMonatswechsel = (zeit: ReturnType<typeof dayjs>): boolean => zeit.isSame(zeit.startOf('month'));
   if (coverage.startBz) {
     const ende = dayjs(String(coverage.startBz.Ende));
-    if (istMonatswechsel(ende))
-      return {
-        kind: 'extend-end',
-        updatedBz: coverage.startBz,
-        newBz: { Beginn: ende.toISOString(), Ende: einsatzEnd.toISOString(), Pause: 0 },
-      };
-    const boundary = findFirstBoundaryInRange(dayjs(String(coverage.startBz.Ende)), einsatzEnd);
-    if (boundary)
-      return {
-        kind: 'extend-end',
-        updatedBz: { ...coverage.startBz, Ende: boundary.toISOString() },
-        newBz: { Beginn: boundary.toISOString(), Ende: einsatzEnd.toISOString(), Pause: 0 },
-      };
-    return { kind: 'extend-end', updatedBz: { ...coverage.startBz, Ende: einsatzEnd.toISOString() } };
+    const teile = zerlege(ende, einsatzEnd);
+    const updatedBz = istGrenze(ende)
+      ? coverage.startBz
+      : { ...coverage.startBz, Ende: teile.shift()![1].toISOString() };
+    return { kind: 'extend-end', updatedBz, newBzs: teile.map(neuerBz) };
   }
   const beginn = dayjs(String(coverage.endBz!.Beginn));
-  if (istMonatswechsel(beginn))
-    return {
-      kind: 'extend-start',
-      updatedBz: coverage.endBz!,
-      newBz: { Beginn: einsatzStart.toISOString(), Ende: beginn.toISOString(), Pause: 0 },
-    };
-  const boundary = findFirstBoundaryInRange(einsatzStart, beginn);
-  if (boundary)
-    return {
-      kind: 'extend-start',
-      updatedBz: { ...coverage.endBz!, Beginn: boundary.toISOString() },
-      newBz: { Beginn: einsatzStart.toISOString(), Ende: boundary.toISOString(), Pause: 0 },
-    };
-  return { kind: 'extend-start', updatedBz: { ...coverage.endBz!, Beginn: einsatzStart.toISOString() } };
+  const teile = zerlege(einsatzStart, beginn);
+  const updatedBz = istGrenze(beginn) ? coverage.endBz! : { ...coverage.endBz!, Beginn: teile.pop()![0].toISOString() };
+  return { kind: 'extend-start', updatedBz, newBzs: teile.map(neuerBz) };
 }

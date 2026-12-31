@@ -12,6 +12,7 @@ import {
   resolvePartial,
   type BzCoverage,
 } from './bzCoverage';
+import { zerlege } from './bzGrenzen';
 import { hasConflictingLre1, hasLre12TooClose, hasOverlap } from './bereitschaftsEinsatzPruefungen';
 import { createSnackBar } from '@/shared/ui/snackbar/CustomSnackbar';
 import type { CustomHTMLTableElement, IDatenBE, IDatenBZ } from '@/types';
@@ -76,34 +77,80 @@ function istSelbeZeile(bz: IDatenBZ, original: IDatenBZ): boolean {
 }
 
 /**
- * Schließt eine Lücke zwischen zwei Bereitschaftszeiträumen in Storage und Tabelle. Geänderte BZ-Zeilen werden als `modified` markiert; das Speichern übernimmt der Aufrufer.
+ * Merkt eine gesendete Zeile als geändert vor, auch im Storage: sonst wäre die Änderung nach einem Neuladen ohne
+ * Verbindung verloren. Ungesendete Zeilen bleiben `new`.
+ */
+function vorgemerkt(bz: IDatenBZ): IDatenBZ {
+  return bz._id ? { ...bz, __localState: 'modified' } : bz;
+}
+
+/**
+ * Stellt die Verweise der Einsätze auf den entfallenen BZ um. Der Server tut dasselbe beim Speichern der BZ,
+ * deshalb gelten die Zeilen nicht als geändert.
+ *
+ * @param vonId - Entfallender BZ.
+ * @param nachId - BZ, der ihn ersetzt.
+ * @param tableBE - BE-Tabellenelement.
+ */
+function haengeEinsaetzeUm(vonId: string, nachId: string, tableBE: CustomHTMLTableElement<IDatenBE>): void {
+  const umgehaengt = (be: IDatenBE): IDatenBE | null => {
+    if (!be.Bereitschaftszeitraum?.includes(vonId)) return null;
+    const ids = be.Bereitschaftszeitraum.map(id => (id === vonId ? nachId : id));
+    return { ...be, Bereitschaftszeitraum: [...new Set(ids)] };
+  };
+  Storage.set(
+    'dataBE',
+    Storage.get<IDatenBE[]>('dataBE', { default: [] }).map(be => umgehaengt(be) ?? be),
+  );
+  tableBE.instance.rows.syncCellsSilently(row => umgehaengt(row.cells));
+}
+
+/**
+ * Schließt eine Lücke zwischen zwei Bereitschaftszeiträumen in Storage und Tabelle (bis zu den Grenzen aufrücken oder verschmelzen). Geänderte und entfallende BZ-Zeilen werden vorgemerkt; das Speichern übernimmt der Aufrufer.
  *
  * @param coverage - `gap`-Coverage.
  * @param tableBZ - BZ-Tabellenelement.
+ * @param tableBE - BE-Tabellenelement (Verweise auf einen entfallenen BZ werden umgestellt).
  * @param monat - Monat (1-12) des Einsatzes.
  * @param savedData - Alle BZ-Zeilen aus dem Storage (die Lücke kann über den Monatswechsel gehen).
  */
 function handleGap(
   coverage: Extract<BzCoverage, { kind: 'gap' }>,
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
+  tableBE: CustomHTMLTableElement<IDatenBE>,
   monat: number,
   savedData: IDatenBZ[],
 ): void {
-  const { updatedStartBz, updatedEndBz } = resolveGap(coverage.startBz, coverage.endBz);
-  Storage.set(
-    'dataBZ',
-    savedData.map(bz => {
-      if (istSelbeZeile(bz, coverage.startBz)) return updatedStartBz;
-      if (istSelbeZeile(bz, coverage.endBz)) return updatedEndBz;
-      return bz;
-    }),
-  );
-  reloadBzTable(tableBZ, monat);
-  const geaendert = updatedEndBz === coverage.endBz ? [updatedStartBz] : [updatedStartBz, updatedEndBz];
-  for (const { _id } of geaendert) {
-    const row = tableBZ.instance.rows.findById(_id);
-    if (row) row._state = 'modified';
+  const resolution = resolveGap(coverage.startBz, coverage.endBz);
+
+  if (resolution.kind === 'merge') {
+    const { mergedBz, deletedBz } = resolution;
+    const entfaellt = deletedBz === coverage.startBz ? coverage.startBz : coverage.endBz;
+    const bleibt = entfaellt === coverage.startBz ? coverage.endBz : coverage.startBz;
+    Storage.set(
+      'dataBZ',
+      savedData.flatMap((bz): IDatenBZ[] => {
+        if (istSelbeZeile(bz, bleibt)) return [vorgemerkt(mergedBz)];
+        if (!istSelbeZeile(bz, entfaellt)) return [bz];
+        // Als Löschung vormerken: nur so erfährt der Server davon.
+        return bz._id ? [{ ...bz, __localState: 'deleted' }] : [];
+      }),
+    );
+    if (deletedBz._id && mergedBz._id) haengeEinsaetzeUm(deletedBz._id, mergedBz._id, tableBE);
+  } else {
+    const { updatedStartBz, updatedEndBz, newBzs } = resolution;
+    Storage.set('dataBZ', [
+      ...savedData.map(bz => {
+        // Liegt der Rand schon auf einer Grenze, bleibt die Zeile, wie sie ist.
+        if (istSelbeZeile(bz, coverage.startBz))
+          return updatedStartBz === coverage.startBz ? bz : vorgemerkt(updatedStartBz);
+        if (istSelbeZeile(bz, coverage.endBz)) return updatedEndBz === coverage.endBz ? bz : vorgemerkt(updatedEndBz);
+        return bz;
+      }),
+      ...newBzs,
+    ]);
   }
+  reloadBzTable(tableBZ, monat);
 
   createSnackBar({
     message: 'Bereitschaft<br/>Bereitschaftszeitraum angepasst',
@@ -114,7 +161,7 @@ function handleGap(
 }
 
 /**
- * Erweitert einen teilweise passenden Bereitschaftszeitraum (ggf. mit neuem Anschluss-BZ) in Storage und Tabelle und markiert ihn als `modified`.
+ * Erweitert einen teilweise passenden Bereitschaftszeitraum (ggf. mit neuen Anschluss-BZ) in Storage und Tabelle und merkt ihn als geändert vor.
  *
  * @param coverage - `partial`-Coverage.
  * @param einsatzStart - Beginn des Einsatzes.
@@ -133,12 +180,12 @@ function handlePartial(
 ): void {
   const resolution = resolvePartial(coverage, einsatzStart, einsatzEnd);
   const original = (coverage.startBz ?? coverage.endBz)!;
-  const updatedAll = savedData.map(bz => (istSelbeZeile(bz, original) ? resolution.updatedBz : bz));
-  if (resolution.newBz) updatedAll.push(resolution.newBz);
-  Storage.set('dataBZ', updatedAll);
+  const geaendert = resolution.updatedBz !== original;
+  Storage.set('dataBZ', [
+    ...savedData.map(bz => (geaendert && istSelbeZeile(bz, original) ? vorgemerkt(resolution.updatedBz) : bz)),
+    ...resolution.newBzs,
+  ]);
   reloadBzTable(tableBZ, monat);
-  const updatedRow = tableBZ.instance.rows.findById(resolution.updatedBz._id);
-  if (updatedRow) updatedRow._state = 'modified';
   createSnackBar({
     message: 'Bereitschaft<br/>Bereitschaftszeitraum erweitert',
     status: 'success',
@@ -155,16 +202,14 @@ function handlePartial(
  * @param einsatzEnd - Ende des Einsatzes.
  * @param tableBZ - BZ-Tabellenelement.
  * @param monat - Monat (1-12) des Einsatzes.
- * @param monthBzs - BZ-Zeilen dieses Monats.
- * @param otherMonths - BZ-Zeilen aller anderen Monate.
+ * @param savedData - Alle BZ-Zeilen aus dem Storage: der Einsatz kann in den Folgemonat reichen.
  */
 function handleNone(
   einsatzStart: ReturnType<typeof dayjs>,
   einsatzEnd: ReturnType<typeof dayjs>,
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
   monat: number,
-  monthBzs: IDatenBZ[],
-  otherMonths: IDatenBZ[],
+  savedData: IDatenBZ[],
 ): void {
   const data = calculateBereitschaftsZeiten(
     einsatzStart,
@@ -174,10 +219,11 @@ function handleNone(
     false,
     false,
     false,
-    monthBzs,
+    // Gelöschte Zeilen decken nichts ab; sie bleiben nur vorgemerkt.
+    savedData.filter(bz => bz.__localState !== 'deleted'),
   );
   if (!data) return;
-  Storage.set('dataBZ', [...otherMonths, ...data]);
+  Storage.set('dataBZ', [...savedData.filter(bz => bz.__localState === 'deleted'), ...data]);
   reloadBzTable(tableBZ, monat);
   createSnackBar({
     message: 'Bereitschaft<br/>Neuer Zeitraum hinzugefügt',
@@ -189,7 +235,8 @@ function handleNone(
 
 /**
  * Legt den Januar-Anteil eines Silvester-Einsatzes direkt auf dem Server an; er gehört ins Folgejahr und damit
- * weder in den Storage noch in die Tabelle des geladenen Jahres. Deckt ein Zeitraum ihn schon ab, passiert nichts.
+ * weder in den Storage noch in die Tabelle des geladenen Jahres. Auch er wird an 08:00 geschnitten; schon abgedeckte
+ * Abschnitte bleiben aus.
  *
  * @param grenze - 01.01. 00:00 des Folgejahres.
  * @param einsatzEnd - Ende des Einsatzes.
@@ -203,15 +250,22 @@ async function legeJanuarBzAn(
 ): Promise<void> {
   const januar = await ladeJanuarBz(grenze.year());
   if (!derselbeBenutzer()) return;
-  const passend = januar.filter(
-    bz => dayjs(String(bz.Beginn)).isBefore(einsatzEnd) && dayjs(String(bz.Ende)).isAfter(grenze),
+  const fehlend = zerlege(grenze, einsatzEnd).filter(
+    ([von, bis]) => classifyBzCoverage(januar, von, bis).kind !== 'complete',
   );
-  if (passend.some(bz => !dayjs(String(bz.Beginn)).isAfter(grenze) && !dayjs(String(bz.Ende)).isBefore(einsatzEnd)))
-    return;
-  if (passend.length) throw new Error(`Bitte zuerst den Zeitraum im Januar ${grenze.year()} anpassen.`);
+  const teilweise = fehlend.some(([von, bis]) =>
+    januar.some(bz => dayjs(String(bz.Beginn)).isBefore(bis) && dayjs(String(bz.Ende)).isAfter(von)),
+  );
+  if (teilweise) throw new Error(`Bitte zuerst den Zeitraum im Januar ${grenze.year()} anpassen.`);
+  if (!fehlend.length) return;
 
-  const neu = { Beginn: grenze.toISOString(), Ende: einsatzEnd.toISOString(), Pause: 0, clientRequestId: uuidv4() };
-  const result = await bereitschaftszeitraumApi.bulk({ create: [neu], update: [], delete: [] }, 1, grenze.year());
+  const neu = fehlend.map(([von, bis]) => ({
+    Beginn: von.toISOString(),
+    Ende: bis.toISOString(),
+    Pause: 0,
+    clientRequestId: uuidv4(),
+  }));
+  const result = await bereitschaftszeitraumApi.bulk({ create: neu, update: [], delete: [] }, 1, grenze.year());
   if (result.errors.length) throw new Error(result.errors[0].message);
 }
 
@@ -287,8 +341,6 @@ export default async function submitBereitschaftsEinsatz(
 
     const savedData = Storage.get<IDatenBZ[]>('dataBZ', { default: [] });
     const monat = einsatzStart.month() + 1;
-    const monthBzs = savedData.filter(item => getMonatFromBZ(item) === monat);
-    const otherMonths = savedData.filter(item => getMonatFromBZ(item) !== monat);
 
     try {
       let lokalesEnde = einsatzEnd;
@@ -305,9 +357,19 @@ export default async function submitBereitschaftsEinsatz(
         );
       }
 
-      if (lokal.kind === 'gap') handleGap(lokal, tableBZ, monat, savedData);
-      else if (lokal.kind === 'partial') handlePartial(lokal, einsatzStart, lokalesEnde, tableBZ, monat, savedData);
-      else if (lokal.kind === 'none') handleNone(einsatzStart, lokalesEnde, tableBZ, monat, monthBzs, otherMonths);
+      const schliesse = (offen: BzCoverage, stand: IDatenBZ[]): void => {
+        if (offen.kind === 'gap') handleGap(offen, tableBZ, tableBE, monat, stand);
+        else if (offen.kind === 'partial') handlePartial(offen, einsatzStart, lokalesEnde, tableBZ, monat, stand);
+      };
+      if (lokal.kind === 'none') {
+        handleNone(einsatzStart, lokalesEnde, tableBZ, monat, savedData);
+        // Die Berechnung lässt die Arbeitszeit aus: reicht der Einsatz hinein, braucht er auch dort einen Zeitraum.
+        const angelegt = getBereitschaftsZeitraumDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' });
+        schliesse(
+          classifyBzCoverage(angelegt, einsatzStart, lokalesEnde),
+          Storage.get<IDatenBZ[]>('dataBZ', { default: [] }),
+        );
+      } else schliesse(lokal, savedData);
 
       await flushResource('BZ');
       coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
@@ -326,8 +388,7 @@ export default async function submitBereitschaftsEinsatz(
 
   if (coverage.kind !== 'complete') return failWith(COVERAGE_FINAL_WARNING[coverage.kind], 'warning', 5000);
 
-  const { startBz, endBz } = coverage;
-  const bzIds = [startBz._id, endBz._id !== startBz._id ? endBz._id : undefined].filter(Boolean) as string[];
+  const bzIds = coverage.alle.map(bz => bz._id).filter(Boolean) as string[];
   if (bzIds.length) daten.Bereitschaftszeitraum = bzIds;
 
   if (hasOverlap(einsatzStart, einsatzEnd)) return failWith('Bereitschaftseinsätze dürfen sich nicht überschneiden.');

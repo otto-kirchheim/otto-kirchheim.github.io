@@ -13,6 +13,7 @@ import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { getBereitschaftsZeitraumDaten, persistBereitschaftsZeitraumTableData } from '../model';
 import { zaehleEinsaetzeOhneZeitraum } from '../model/bereitschaftsEinsatzPruefungen';
+import { zerlege } from '../model/bzGrenzen';
 
 /**
  * Baut das Feld einer Spalte für eine bestehende Zeile: Beginn/Ende als `datetime-local` (Grenzen: Monat des Werts bis Monatsende), sonst Pause in Minuten (0-60).
@@ -55,7 +56,8 @@ const createElementRow = (column: Column<IDatenBZ>, row: Row<IDatenBZ>): ReactNo
           id={column.name}
           name={column.title}
           min={'0'}
-          max={'60'}
+          // Verschmolzene Zeiträume tragen beide Pausen; ein höherer Wert bleibt speicherbar.
+          max={String(Math.max(60, Number(row.cells[column.name]) || 0))}
           value={column.parser(row.cells[column.name])}
         >
           {column.title}
@@ -161,7 +163,7 @@ export default function EditorModalBereitschaftsZeit(row: CustomTable<IDatenBZ> 
   /**
    * Baut den Submit-Handler des Formulars.
    *
-   * @returns Handler: verlangt Ende nach Beginn und keine Überschneidung mit anderen nicht gelöschten Zeiträumen, schreibt dann in Zeile bzw. Tabelle, schließt das Modal und speichert.
+   * @returns Handler: verlangt Ende nach Beginn und keine Überschneidung mit anderen nicht gelöschten Zeiträumen, teilt an 08:00 und am Monatswechsel, schreibt dann in Zeile bzw. Tabelle, schließt das Modal und speichert.
    */
   function onSubmit(): (event: SubmitEvent<HTMLFormElement>) => void {
     return (event: SubmitEvent<HTMLFormElement>): void => {
@@ -222,15 +224,34 @@ export default function EditorModalBereitschaftsZeit(row: CustomTable<IDatenBZ> 
         return;
       }
 
+      // Kein Zeitraum reicht über 08:00 oder den Monatswechsel: der erste Teil bleibt die Zeile, mit der Pause.
+      const [erster, ...weitere] = zerlege(currentStart, currentEnd).map(([von, bis], teil): IDatenBZ => ({
+        Beginn: von.toISOString(),
+        Ende: bis.toISOString(),
+        Pause: teil === 0 ? values.Pause : 0,
+      }));
+      const zeile: IDatenBZ = { ...erster, _id: values._id };
+
       // Hinweis statt Sperre: beim Teilen eines Zeitraums liegt der Rest erst mit dem nächsten Eintrag wieder drin.
       const herausgefallen =
-        row instanceof Row ? zaehleEinsaetzeOhneZeitraum([...andereZeilen, row.cells], [...andereZeilen, values]) : 0;
+        row instanceof Row
+          ? zaehleEinsaetzeOhneZeitraum([...andereZeilen, row.cells], [...andereZeilen, zeile, ...weitere])
+          : 0;
 
-      if (row instanceof Row) row.val(values);
-      else row.rows.add(values);
+      if (row instanceof Row) row.val(zeile);
+      else row.rows.add(zeile);
+      weitere.forEach(teil => table.rows.add(teil));
 
       schliesseModal();
       persistBereitschaftsZeitraumTableData(table);
+
+      if (weitere.length)
+        createSnackBar({
+          message: `Bereitschaft<br/>Zeitraum an 8 Uhr bzw. am Monatswechsel in ${weitere.length + 1} Zeiträume geteilt.`,
+          status: 'info',
+          timeout: 5000,
+          fixed: true,
+        });
 
       if (herausgefallen)
         createSnackBar({

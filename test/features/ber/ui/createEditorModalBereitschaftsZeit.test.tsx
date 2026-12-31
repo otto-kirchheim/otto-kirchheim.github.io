@@ -213,6 +213,50 @@ describe('EditorModalBereitschaftsZeit', () => {
       expect(hideMock).toHaveBeenCalledTimes(1);
     });
 
+    const speichereZeiten = (beginn: string, ende: string): void => {
+      const form = showModalMock.mock.calls[0]?.[0].props.myRef.current as HTMLFormElement;
+      for (const [id, value] of Object.entries({ Beginn: beginn, Ende: ende, Pause: '30' })) {
+        const feld = document.createElement('input');
+        feld.id = id;
+        feld.value = value;
+        form.querySelector(`#${id}`)?.remove();
+        form.appendChild(feld);
+      }
+      getSubmit()({ preventDefault: vi.fn() } as unknown as Event);
+    };
+    const zeiten = (table: CustomTable<IDatenBZ>) =>
+      table.rows.array.map(r => [r.cells.Beginn, r.cells.Ende, r.cells.Pause, r.cells._id, r._state]);
+    const iso = (lokal: string): string => new Date(lokal).toISOString();
+
+    it('teilt beim Bearbeiten an 08:00: die Zeile bleibt der erste Teil, der Rest ist neu', () => {
+      const table = makeTable([
+        { _id: 'bz1', Beginn: iso('2026-03-03T16:00'), Ende: iso('2026-03-04T07:00'), Pause: 30 },
+      ]);
+      EditorModalBereitschaftsZeit(table.rows.array[0], 'Bearbeiten');
+
+      speichereZeiten('2026-03-03T16:00', '2026-03-04T10:00');
+
+      expect(zeiten(table)).toEqual([
+        [iso('2026-03-03T16:00'), iso('2026-03-04T08:00'), 30, 'bz1', 'modified'],
+        [iso('2026-03-04T08:00'), iso('2026-03-04T10:00'), 0, undefined, 'new'],
+      ]);
+      expect(createSnackBarMock).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining('in 2 Zeiträume geteilt') }),
+      );
+    });
+
+    it('teilt beim Anlegen an 08:00 und am Monatswechsel', () => {
+      const table = makeTable([]);
+      EditorModalBereitschaftsZeit(table, 'Hinzufügen');
+
+      speichereZeiten('2026-03-31T07:00', '2026-04-01T00:00');
+
+      expect(zeiten(table)).toEqual([
+        [iso('2026-03-31T07:00'), iso('2026-03-31T08:00'), 30, undefined, 'new'],
+        [iso('2026-03-31T08:00'), iso('2026-04-01T00:00'), 0, undefined, 'new'],
+      ]);
+    });
+
     it('bricht ab und zeigt eine Warnung, wenn Ende nicht nach Beginn liegt', () => {
       const table = makeTable([]);
       setupShowModalMock();

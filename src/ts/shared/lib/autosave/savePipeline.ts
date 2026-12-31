@@ -118,8 +118,9 @@ export function collectRowErrorMatches(
 
 /**
  * Sendet die Aenderungen einer Ressource als Bulk-Requests, gruppiert nach Monat/Jahr des jeweiligen
- * Datensatzes (aufsteigend). Loeschungen gehen nur im ersten Request mit; enthaelt der Save nur
- * Loeschungen, laeuft ein Request fuer `monat`/`jahr`. Die Teilergebnisse werden zusammengefuehrt.
+ * Datensatzes (aufsteigend). Loeschungen gehen im ersten Request mit, BZ-Loeschungen im Request ihres
+ * Monats (falls es einen gibt); enthaelt der Save nur Loeschungen, laeuft ein Request fuer `monat`/`jahr`.
+ * Die Teilergebnisse werden zusammengefuehrt.
  *
  * @param resource - Ressource der Tabelle.
  * @param table - Tabelle, aus der die `clientRequestId`s der neuen Zeilen stammen.
@@ -206,22 +207,22 @@ export async function sendBulk(
    * Ruft den Bulk-Endpunkt der Ressource fuer einen Zeitraum auf.
    *
    * @param period - Zeitraum der `create`/`update`-Eintraege.
-   * @param withDelete - Ob die Loeschungen in diesem Request mitgehen.
+   * @param loeschungen - Ids, die in diesem Request mitgehen.
    * @returns Bulk-Antwort des Servers.
    */
-  const callBulk = async (period: SavePeriod, withDelete: boolean) => {
+  const callBulk = async (period: SavePeriod, loeschungen: string[]) => {
     const key = toPeriodKey(period);
     const bulk: BulkRequest = {
       create: createByPeriod.get(key) ?? [],
       update: updateByPeriod.get(key) ?? [],
-      delete: withDelete ? changes.delete : [],
+      delete: loeschungen,
     };
 
     return resourceDef(resource).api.bulk(bulk as never, period.monat, period.jahr);
   };
 
   if (sortedPeriods.length === 0) {
-    const result = await callBulk({ monat, jahr }, true);
+    const result = await callBulk({ monat, jahr }, changes.delete);
     combined.created.push(...result.created);
     combined.updated.push(...result.updated);
     combined.deleted.push(...result.deleted);
@@ -230,10 +231,19 @@ export async function sendBulk(
     return combined;
   }
 
-  let deleteSent = false;
+  // BZ: Beim Verschmelzen muss der Server Löschen und Verlängern im selben Request sehen. Andere Monate hängen
+  // nicht davon ab, weil Zeiträume am Monatswechsel enden.
+  const erster = toPeriodKey(sortedPeriods[0]);
+  const loeschungenJeZeitraum = new Map<string, string[]>();
+  for (const id of changes.delete) {
+    const zeile = resource === 'BZ' ? table.rows.array.find(row => row._id === id) : undefined;
+    const eigener = zeile ? toPeriodKey(getPeriod(zeile.cells)) : erster;
+    const key = periods.has(eigener) ? eigener : erster;
+    loeschungenJeZeitraum.set(key, [...(loeschungenJeZeitraum.get(key) ?? []), id]);
+  }
+
   for (const period of sortedPeriods) {
-    const result = await callBulk(period, !deleteSent);
-    deleteSent = deleteSent || changes.delete.length > 0;
+    const result = await callBulk(period, loeschungenJeZeitraum.get(toPeriodKey(period)) ?? []);
     combined.created.push(...result.created);
     combined.updated.push(...result.updated);
     combined.deleted.push(...result.deleted);

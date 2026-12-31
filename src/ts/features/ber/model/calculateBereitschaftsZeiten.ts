@@ -13,6 +13,7 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { resolveHolidayRegion } from '@/shared/lib/date/holidayRegion';
 import { B_WECHSEL_STUNDE, B_WECHSEL_MINUTE } from './constants';
+import { zerlege } from './bzGrenzen';
 
 type Schicht = {
   beginn: Dayjs;
@@ -384,13 +385,16 @@ export default function calculateBereitschaftsZeiten(
       continue;
     }
 
-    const [change, nextDaten] = vorhandenCheck(daten, {
-      Beginn: aktuelleSchicht.ende.toISOString(),
-      Ende: nächsteSchicht.beginn.toISOString(),
-      Pause: aktuelleSchicht.pause,
+    // Kein Zeitraum reicht über 08:00 oder den Monatswechsel; die Pause bleibt beim ersten Teil.
+    zerlege(aktuelleSchicht.ende, nächsteSchicht.beginn).forEach(([von, bis], teil) => {
+      const [change, nextDaten] = vorhandenCheck(daten, {
+        Beginn: von.toISOString(),
+        Ende: bis.toISOString(),
+        Pause: teil === 0 ? aktuelleSchicht.pause : 0,
+      });
+      daten = nextDaten;
+      if (change) changed = true;
     });
-    daten = nextDaten;
-    if (!changed && change) changed = change;
   }
 
   DatenSortieren(daten, 'Beginn');
@@ -408,19 +412,15 @@ export default function calculateBereitschaftsZeiten(
 
 /**
  * Arbeitet einen neuen Zeitraum in die vorhandenen ein: schon enthalten (nichts tun), umschließt einen vorhandenen (ersetzt ihn),
- * überlappt am Rand (verlängert den vorhandenen, am Wechselzeitpunkt 08:00 gesplittet, Rest rekursiv) oder neu (an der Monatsgrenze gesplittet).
+ * überlappt am Rand (verlängert den vorhandenen) oder neu. Der neue Zeitraum liegt zwischen zwei Grenzen (`zerlege`).
+ * Reicht ein dabei geänderter Zeitraum über 08:00 oder den Monatswechsel (Altbestand, von Hand angelegt), wird er dort
+ * geschnitten.
  *
  * @param daten - Vorhandene Zeiträume; Zeilen können direkt angepasst werden.
  * @param newDaten - Neuer Zeitraum.
- * @param depth - Rekursionstiefe (intern).
  * @returns `[geändert, Zeiträume]`; `[false, daten]`, wenn der neue Zeitraum schon enthalten ist.
- * @throws {Error} Wenn die Rekursionstiefe 5 überschritten wird.
  */
-function vorhandenCheck(daten: IDatenBZ[], newDaten: IDatenBZ, depth: number = 1): [boolean, IDatenBZ[]] {
-  const MAX_DEPTH = 5;
-  if (depth > MAX_DEPTH) throw new Error('Fehler bei vorhandenCheck - Recurse Funktion');
-
-  const updatedDaten: IDatenBZ[] = [...daten];
+function vorhandenCheck(daten: IDatenBZ[], newDaten: IDatenBZ): [boolean, IDatenBZ[]] {
   const newBegin: Dayjs = dayjs(newDaten.Beginn);
   const newEnd: Dayjs = dayjs(newDaten.Ende);
 
@@ -432,6 +432,17 @@ function vorhandenCheck(daten: IDatenBZ[], newDaten: IDatenBZ, depth: number = 1
     const TagEndeB: number = dayjs(value.Ende).date();
     return TagBeginB === Tag1Neu || TagBeginB === Tag2Neu || TagEndeB === Tag1Neu || TagEndeB === Tag2Neu;
   });
+
+  /** Setzt die neuen Zeiten eines vorhandenen Zeitraums; was über eine Grenze reicht, wird ein eigener Zeitraum. */
+  const aendere = (row: IDatenBZ, von: Dayjs, bis: Dayjs): [boolean, IDatenBZ[]] => {
+    const [erster, ...rest] = zerlege(von, bis);
+    row.Beginn = von.toISOString();
+    row.Ende = erster[1].toISOString();
+    // Ohne Vormerkung ginge die Änderung eines gesendeten Zeitraums nie an den Server.
+    if (row._id && row.__localState !== 'deleted') row.__localState = 'modified';
+    const neue = rest.map(([a, b]) => ({ Beginn: a.toISOString(), Ende: b.toISOString(), Pause: 0 }));
+    return [true, [...daten, ...neue]];
+  };
 
   for (const row of filteredDaten) {
     const rowBegin = dayjs(row.Beginn);
@@ -446,78 +457,18 @@ function vorhandenCheck(daten: IDatenBZ[], newDaten: IDatenBZ, depth: number = 1
     // Prüfen, ob der neue Zeitraum einen vorhandenen Zeitraum vollständig überschneidet
     if (rowBegin.isBetween(newBegin, newEnd, null, '()') && rowEnd.isBetween(newBegin, newEnd, null, '()')) {
       console.log('Bereitschaftszeitraum überschneidet andern Zeitraum komplett');
-      row.Beginn = newBegin.toISOString();
-      row.Ende = newEnd.toISOString();
-      return [true, daten];
+      return aendere(row, newBegin, newEnd);
     }
 
-    const endeBDate: Dayjs = rowEnd
-      .set('hour', B_WECHSEL_STUNDE)
-      .set('minute', B_WECHSEL_MINUTE)
-      .set('second', 0)
-      .set('millisecond', 0);
-    if (newBegin.isBetween(rowBegin, rowEnd, null, '[)') && !rowEnd.isSame(endeBDate) && newEnd.isAfter(row.Ende)) {
-      // Überlappung, wobei das neue Ende nach dem vorhandenen Ende und dem Bereitschaftszeitraumwechsel liegt
-      if (newEnd.isAfter(endeBDate)) {
-        row.Ende = endeBDate.toISOString();
-
-        const neuerZeitraum: IDatenBZ = {
-          Beginn: endeBDate.toISOString(),
-          Ende: newDaten.Ende,
-          Pause: 0,
-        };
-        console.log(
-          'Überschneidung Bereitschaftszeitraum neues Ende nach vorhandenem und Bereitschaftszeitraumwechsel',
-        );
-        return vorhandenCheck(daten, neuerZeitraum, depth + 1);
-      } else {
-        row.Ende = newDaten.Ende;
-        console.log('Überschneidung Bereitschaftszeitraum neues Ende nach vorhandenem');
-        return [true, daten];
-      }
+    if (newBegin.isBetween(rowBegin, rowEnd, null, '[)') && newEnd.isAfter(rowEnd)) {
+      console.log('Überschneidung Bereitschaftszeitraum neues Ende nach vorhandenem');
+      return aendere(row, rowBegin, newEnd);
     }
 
-    const beginBDate: Dayjs = rowBegin
-      .set('hour', B_WECHSEL_STUNDE)
-      .set('minute', B_WECHSEL_MINUTE)
-      .set('second', 0)
-      .set('millisecond', 0);
-    if (
-      newEnd.isBetween(rowBegin, rowEnd, null, '(]') &&
-      !rowBegin.isSame(beginBDate) &&
-      newBegin.isBefore(row.Beginn)
-    ) {
-      // Überlappung, wobei der neue Beginn vor dem vorhandenen Beginn und dem Bereitschaftszeitraumwechsel liegt
-      if (newBegin.isBefore(beginBDate)) {
-        row.Beginn = beginBDate.toISOString();
-
-        const neuerZeitraum: IDatenBZ = {
-          Beginn: newDaten.Beginn,
-          Ende: beginBDate.toISOString(),
-          Pause: 0,
-        };
-        console.log(
-          'Überschneidung Bereitschaftszeitraum neuer Begin vor vorhandenem und Bereitschaftszeitraumwechsel',
-        );
-
-        return vorhandenCheck(daten, neuerZeitraum, depth + 1);
-      } else {
-        row.Beginn = newDaten.Beginn;
-        console.log('Überschneidung Bereitschaftszeitraum neuer Begin vor vorhandenem');
-        return [true, daten];
-      }
+    if (newEnd.isBetween(rowBegin, rowEnd, null, '(]') && newBegin.isBefore(rowBegin)) {
+      console.log('Überschneidung Bereitschaftszeitraum neuer Begin vor vorhandenem');
+      return aendere(row, newBegin, rowEnd);
     }
   }
-  // Wenn keine Überlappung gefunden wurde, den neuen Zeitraum hinzufügen – ggf. an Monatsgrenze splitten
-  const monthBoundary = newBegin.startOf('month').add(1, 'month');
-  if (monthBoundary.isAfter(newBegin) && monthBoundary.isBefore(newEnd)) {
-    updatedDaten.push({ Beginn: newDaten.Beginn, Ende: monthBoundary.toISOString(), Pause: newDaten.Pause });
-    return vorhandenCheck(
-      updatedDaten,
-      { Beginn: monthBoundary.toISOString(), Ende: newDaten.Ende, Pause: 0 },
-      depth + 1,
-    );
-  }
-  updatedDaten.push(newDaten);
-  return [true, updatedDaten];
+  return [true, [...daten, newDaten]];
 }

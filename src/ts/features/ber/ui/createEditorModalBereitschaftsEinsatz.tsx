@@ -262,10 +262,9 @@ export default function EditorModalBE(row: CustomTable<IDatenBE> | Row<IDatenBE>
         return;
       }
 
-      const { startBz, endBz } = coverage;
-      const bzIdsForEdit = [startBz._id, startBz !== endBz ? endBz._id : undefined].filter(Boolean) as string[];
+      const bzIdsForEdit = coverage.alle.map(bz => bz._id).filter(Boolean) as string[];
 
-      if (!bzIdsForEdit.length || (startBz !== endBz && bzIdsForEdit.length < 2)) {
+      if (bzIdsForEdit.length < coverage.alle.length) {
         createSnackBar({
           message:
             'Bereitschaft<br/>Der passende Bereitschaftszeitraum ist noch nicht gespeichert.<br/>Bitte zuerst Zeiträume speichern.',

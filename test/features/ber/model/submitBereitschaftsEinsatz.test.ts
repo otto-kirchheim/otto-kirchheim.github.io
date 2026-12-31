@@ -136,11 +136,12 @@ function createTableBEMock() {
   const addMock = vi.fn();
   const loadMock = vi.fn();
   const rowsArray: unknown[] = [];
-  const ftBE = { rows: { add: addMock, load: loadMock, array: rowsArray } };
+  const syncMock = vi.fn();
+  const ftBE = { rows: { add: addMock, load: loadMock, array: rowsArray, syncCellsSilently: syncMock } };
   const table = document.createElement('table') as HTMLTableElement & { instance: typeof ftBE };
   table.id = 'tableBE';
   table.instance = ftBE;
-  return { table: table as never, addMock, loadMock, rowsArray };
+  return { table: table as never, addMock, loadMock, rowsArray, syncMock };
 }
 
 function createTableBZMock() {
@@ -413,24 +414,37 @@ describe('submitBereitschaftsEinsatz', () => {
   });
 
   describe('Gap-Auflösung (berZeit)', () => {
-    it('verlängert den ersten BZ bis zum zweiten, wenn die Lücke keine Grenze enthält', async () => {
+    it('mergt zwei BZs wenn Lücke keine Grenze enthält', async () => {
       // Gap 10:00Z–12:00Z has no 08:00 or month boundary (UTC: 08:00Z already before the gap start)
-      const bz1 = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z', 'bz1');
-      const bz2 = createBZ('2023-04-12T12:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz2');
+      const bz1 = { ...createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z', 'bz1'), Pause: 30 };
+      const bz2 = { ...createBZ('2023-04-12T12:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz2'), Pause: 45 };
       storageStore.set('dataBZ', [bz1, bz2]);
-      getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
+      storageStore.set('dataBE', [
+        { Tag: '11.04.2023', Beginn: '13:00', Ende: '14:00', LRE: 'LRE 2', Bereitschaftszeitraum: ['bz2'] },
+      ]);
+      getBereitschaftsZeitraumDatenMock.mockImplementation((_d, _m, options) =>
+        (storageStore.get('dataBZ') as IDatenBZ[]).filter(
+          bz => !options?.excludeDeleted || bz.__localState !== 'deleted',
+        ),
+      );
 
       const modal = createModal({ ZeitVon: '09:00', ZeitBis: '16:00', berZeit: true });
-      const { table: tableBE, addMock } = createTableBEMock();
+      const { table: tableBE, addMock, syncMock } = createTableBEMock();
       const { table: tableBZ, loadMock } = createTableBZMock();
 
       const result = await submitBereitschaftsEinsatz(modal, tableBE, tableBZ);
 
       expect(result).toBe(true);
       expect(loadMock).toHaveBeenCalledTimes(1);
-      // Kein BZ entfällt: ein Löschen lehnte der Server ab, solange Einsätze auf ihm liegen.
-      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: bz2.Beginn }, bz2]);
-      expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['bz1', 'bz2'] }));
+      expect(storageStore.get('dataBZ')).toEqual([
+        { ...bz1, Ende: bz2.Ende, Pause: 75, __localState: 'modified' },
+        { ...bz2, __localState: 'deleted' },
+      ]);
+      // Der Server hängt selbst um: lokal nur der Verweis, keine eigene Änderung am Einsatz.
+      expect((storageStore.get('dataBE') as IDatenBE[])[0].Bereitschaftszeitraum).toEqual(['bz1']);
+      expect(syncMock).toHaveBeenCalledTimes(1);
+      expect(flushResourceMock).not.toHaveBeenCalledWith('BE');
+      expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['bz1'] }));
     });
 
     it('ändert bei ungesendeten Zeiträumen ohne _id nur die beiden an der Lücke', async () => {
@@ -447,7 +461,7 @@ describe('submitBereitschaftsEinsatz', () => {
       const result = await submitBereitschaftsEinsatz(modal, tableBE, tableBZ);
 
       expect(result).toBe(true);
-      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: bz2.Beginn }, bz2, bz3]);
+      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: bz2.Ende }, bz3]);
     });
 
     it('passt beide BZs bei 08:00-Grenze in der Lücke an', async () => {
@@ -687,6 +701,18 @@ describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
     expect(storageStore.get('dataBZ')).toEqual([dezember]);
   });
 
+  it('schneidet den Januar-Anteil an 08:00', async () => {
+    storageStore.set('dataBZ', [dezember]);
+    loadYearMock.mockResolvedValue({ data: [], updatedAt: null });
+
+    await speichern({ ...silvester, ZeitBis: '09:00', berZeit: true });
+
+    expect(bulkMock.mock.calls[0]?.[0].create).toEqual([
+      expect.objectContaining({ Beginn: iso('2027-01-01T00:00'), Ende: iso('2027-01-01T08:00') }),
+      expect.objectContaining({ Beginn: iso('2027-01-01T08:00'), Ende: iso('2027-01-01T09:00') }),
+    ]);
+  });
+
   it('legt den Januar-Anteil nach einem Benutzerwechsel nicht mehr an', async () => {
     storageStore.set('dataBZ', [dezember]);
     loadYearMock.mockResolvedValueOnce({ data: [], updatedAt: null }).mockImplementationOnce(async () => {
@@ -711,6 +737,37 @@ describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
     expect(createSnackBarMock).toHaveBeenCalledWith(expect.objectContaining({ status: 'error' }));
   });
 
+  it('legt auch den Teil in der Arbeitszeit an, den die Berechnung auslässt', async () => {
+    const berechnet = { Beginn: iso('2026-03-03T06:00'), Ende: iso('2026-03-03T07:00'), Pause: 0 };
+    calculateBereitschaftsZeitenMock.mockReturnValue([berechnet]);
+    storageStore.set('dataBZ', []);
+    getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
+
+    await speichern({ ...silvester, Datum: '2026-03-03', ZeitVon: '06:00', ZeitBis: '09:00', berZeit: true });
+
+    expect(storageStore.get('dataBZ')).toEqual([
+      { ...berechnet, Ende: iso('2026-03-03T08:00') },
+      { Beginn: iso('2026-03-03T08:00'), Ende: iso('2026-03-03T09:00'), Pause: 0 },
+    ]);
+  });
+
+  it('verweist über 08:00 und Monatswechsel auf alle drei Zeiträume', async () => {
+    const maerz = createBZ(iso('2026-03-31T16:00'), iso('2026-04-01T00:00'), 'maerz');
+    const nacht = createBZ(iso('2026-04-01T00:00'), iso('2026-04-01T08:00'), 'nacht');
+    const tag = createBZ(iso('2026-04-01T08:00'), iso('2026-04-01T16:00'), 'tag');
+    getBereitschaftsZeitraumDatenMock.mockReturnValue([maerz, nacht, tag]);
+
+    const { result, addMock } = await speichern({
+      ...silvester,
+      Datum: '2026-03-31',
+      ZeitVon: '22:00',
+      ZeitBis: '09:00',
+    });
+
+    expect(result).toBe(true);
+    expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['maerz', 'nacht', 'tag'] }));
+  });
+
   it.each([
     ['23:30–00:30', '2026-04-30T23:30', '2026-05-01T00:30'],
     ['23:30–00:00', '2026-04-30T23:30', '2026-05-01T00:00'],
@@ -723,10 +780,12 @@ describe('submitBereitschaftsEinsatz über Monats- und Jahreswechsel', () => {
 
     const { result, addMock } = await speichern({ ...silvester, Datum: '2026-04-30', berZeit: true });
 
-    const grenze = iso('2026-05-01T00:00');
+    const grenzeLokal = '2026-05-01T00:00';
+    const grenze = iso(grenzeLokal);
+    // Wer schon am Monatswechsel liegt, bleibt unverändert.
     expect(storageStore.get('dataBZ')).toEqual([
-      { ...april, Ende: grenze },
-      { ...mai, Beginn: grenze },
+      endeApril === grenzeLokal ? april : { ...april, Ende: grenze, __localState: 'modified' },
+      beginnMai === grenzeLokal ? mai : { ...mai, Beginn: grenze, __localState: 'modified' },
     ]);
     expect(result).toBe(true);
     expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['apr', 'mai'] }));

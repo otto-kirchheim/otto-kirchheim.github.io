@@ -61,9 +61,14 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
   stimmen.
 - Bereitschaft: Beim Anlegen eines Einsatzes mit „Zeitraum anlegen“ konnten noch nicht gesendete Zeiträume durch Kopien
   eines anderen ersetzt werden.
-- Bereitschaft: Lag zwischen zwei Zeiträumen eine Lücke ohne 8-Uhr- oder Monatsgrenze, ließ sich die Anpassung nicht
-  speichern. Jetzt wird der erste Zeitraum bis zum zweiten verlängert, beide bleiben bestehen.
+- Bereitschaft: Lag zwischen zwei Zeiträumen eine Lücke ohne 8-Uhr- oder Monatsgrenze, ließ sich das Verschmelzen
+  nicht speichern. Jetzt entsteht ein Zeitraum mit beiden Pausen, die Einsätze wandern mit (braucht den passenden
+  Backend-Stand).
 - Bereitschaft: Fällt beim Bearbeiten eines Zeitraums ein Einsatz heraus, erscheint ein Hinweis.
+- Bereitschaft: Berechnete, für einen Einsatz angelegte oder erweiterte und von Hand gespeicherte Zeiträume werden jetzt
+  immer um 8 Uhr und am Monatswechsel getrennt; ein Einsatz kann dafür auf mehrere Zeiträume verweisen (braucht den passenden
+  Backend-Stand). Beim Erweitern konnten Zeiträume mit Ende vor dem Beginn entstehen; beim Berechnen
+  vergrößerte, schon gespeicherte Zeiträume wurden nicht an den Server gesendet.
 
 ### Änderungen
 

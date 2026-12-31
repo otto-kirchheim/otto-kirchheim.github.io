@@ -84,13 +84,23 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
 [
   {
     "Beginn": "2026-04-14 06:00",
+    "Ende": "2026-04-14 08:00",
+    "Pause": 0,
+  },
+  {
+    "Beginn": "2026-04-14 08:00",
     "Ende": "2026-04-14 20:15",
     "Pause": 0,
   },
   {
     "Beginn": "2026-04-15 07:00",
-    "Ende": "2026-04-15 17:00",
+    "Ende": "2026-04-15 08:00",
     "Pause": 20,
+  },
+  {
+    "Beginn": "2026-04-15 08:00",
+    "Ende": "2026-04-15 17:00",
+    "Pause": 0,
   },
 ]
 `;
@@ -99,13 +109,23 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
 [
   {
     "Beginn": "2026-04-14 06:00",
+    "Ende": "2026-04-14 08:00",
+    "Pause": 0,
+  },
+  {
+    "Beginn": "2026-04-14 08:00",
     "Ende": "2026-04-14 20:15",
     "Pause": 0,
   },
   {
     "Beginn": "2026-04-15 07:00",
-    "Ende": "2026-04-15 17:00",
+    "Ende": "2026-04-15 08:00",
     "Pause": 20,
+  },
+  {
+    "Beginn": "2026-04-15 08:00",
+    "Ende": "2026-04-15 17:00",
+    "Pause": 0,
   },
 ]
 `;
@@ -114,6 +134,11 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
 [
   {
     "Beginn": "2026-04-14 06:00",
+    "Ende": "2026-04-14 08:00",
+    "Pause": 0,
+  },
+  {
+    "Beginn": "2026-04-14 08:00",
     "Ende": "2026-04-14 19:45",
     "Pause": 0,
   },
@@ -124,8 +149,13 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
   },
   {
     "Beginn": "2026-04-15 07:00",
-    "Ende": "2026-04-15 17:00",
+    "Ende": "2026-04-15 08:00",
     "Pause": 20,
+  },
+  {
+    "Beginn": "2026-04-15 08:00",
+    "Ende": "2026-04-15 17:00",
+    "Pause": 0,
   },
 ]
 `;
@@ -134,6 +164,11 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
 [
   {
     "Beginn": "2026-04-14 06:00",
+    "Ende": "2026-04-14 08:00",
+    "Pause": 0,
+  },
+  {
+    "Beginn": "2026-04-14 08:00",
     "Ende": "2026-04-14 19:45",
     "Pause": 0,
   },
@@ -144,8 +179,13 @@ exports[`Bereitschaftseingaben - Schichtzusammensetzungen ohne Override berechne
   },
   {
     "Beginn": "2026-04-15 07:00",
-    "Ende": "2026-04-15 17:00",
+    "Ende": "2026-04-15 08:00",
     "Pause": 20,
+  },
+  {
+    "Beginn": "2026-04-15 08:00",
+    "Ende": "2026-04-15 17:00",
+    "Pause": 0,
   },
 ]
 `;
@@ -154,6 +194,11 @@ exports[`Bereitschaftseingaben - verschiedene Overrides kombinierte Overrides fu
 [
   {
     "Beginn": "2026-04-14 06:00",
+    "Ende": "2026-04-14 08:00",
+    "Pause": 0,
+  },
+  {
+    "Beginn": "2026-04-14 08:00",
     "Ende": "2026-04-14 19:45",
     "Pause": 0,
   },
@@ -164,8 +209,13 @@ exports[`Bereitschaftseingaben - verschiedene Overrides kombinierte Overrides fu
   },
   {
     "Beginn": "2026-04-15 07:30",
-    "Ende": "2026-04-15 17:00",
+    "Ende": "2026-04-15 08:00",
     "Pause": 15,
+  },
+  {
+    "Beginn": "2026-04-15 08:00",
+    "Ende": "2026-04-15 17:00",
+    "Pause": 0,
   },
 ]
 `;

@@ -142,7 +142,7 @@ describe('EditorModalBE', () => {
     storageGetMock.mockImplementation((key: string) => (key === 'Jahr' ? 2025 : 6));
     getBereitschaftsZeitraumDatenMock.mockReturnValue([]);
     onEventMock.mockReturnValue(vi.fn());
-    classifyBzCoverageMock.mockReturnValue({ kind: 'complete', startBz: START_BZ, endBz: START_BZ });
+    classifyBzCoverageMock.mockReturnValue({ kind: 'complete', startBz: START_BZ, endBz: START_BZ, alle: [START_BZ] });
     ensureCompleteBzSyncedMock.mockImplementation(coverage => Promise.resolve(coverage));
     hasOverlapMock.mockReturnValue(false);
     hasConflictingLre1Mock.mockReturnValue(false);
@@ -220,6 +220,7 @@ describe('EditorModalBE', () => {
       kind: 'complete',
       startBz: { ...START_BZ, _id: undefined },
       endBz: { ...START_BZ, _id: undefined },
+      alle: [{ ...START_BZ, _id: undefined }],
     });
     const table = makeTable([]);
     setupShowModalMock();

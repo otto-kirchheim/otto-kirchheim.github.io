@@ -239,19 +239,19 @@ describe('calculateBereitschaftsZeiten – schichtenOverrides werden genutzt', (
     expect(result).not.toBe(false);
     if (!result) throw new Error('Berechnung lieferte false');
 
-    expect(
-      result.some(
-        r =>
-          dayjs(r.Beginn).format('YYYY-MM-DD HH:mm') === '2026-03-03 15:45' &&
-          dayjs(r.Ende).format('YYYY-MM-DD HH:mm') === '2026-03-04 20:15' &&
-          r.Pause === 30,
-      ),
-    ).toBe(true);
+    // Bis 20:15 am Folgetag, an 08:00 geschnitten.
+    expect(alsText(result)).toContain('03.03. 15:45-04.03. 08:00 (30)');
+    expect(alsText(result)).toContain('04.03. 08:00-04.03. 20:15 (0)');
     expect(result.some(r => dayjs(r.Beginn).format('YYYY-MM-DD HH:mm') === '2026-03-05 07:00' && r.Pause === 20)).toBe(
       true,
     );
   });
 });
+
+function alsText(daten: IDatenBZ[]): string[] {
+  const f = (zeit: string | Date) => dayjs(zeit).format('DD.MM. HH:mm');
+  return daten.map(d => `${f(d.Beginn)}-${f(d.Ende)} (${d.Pause})`);
+}
 
 describe('calculateBereitschaftsZeiten – interne Zeitraum-Zusammenführung (vorhandenCheck)', () => {
   beforeEach(() => {
@@ -297,25 +297,67 @@ describe('calculateBereitschaftsZeiten – interne Zeitraum-Zusammenführung (vo
     expect(modified?.Pause).toBe(15);
   });
 
-  it('splittet einen überlappenden Zeitraum am Bereitschaftszeitraumwechsel (08:00), wenn das neue Ende danach liegt', () => {
+  it('schneidet an 08:00, wenn die nächste Schicht erst danach beginnt', () => {
+    Storage.set('VorgabenU', {
+      Arbeitszeit: {
+        frueh: { aktiv: true, default: { beginn: '09:00', ende: '15:45', pause: 30 } },
+        spaet: { aktiv: false, default: { beginn: '14:00', ende: '22:00', pause: 30 } },
+        nacht: { aktiv: false, default: { beginn: '19:45', ende: '06:15', pause: 45 } },
+        sonder: { aktiv: false, beginn: '20:15', ende: '07:00', pause: 20 },
+        fahrzeit: '00:00',
+      },
+      Pers: { Bundesland: 'HE' },
+    } as unknown as IVorgabenU);
     const row: IDatenBZ = { Beginn: '2026-03-03T14:00:00', Ende: '2026-03-03T16:30:00', Pause: 20 };
 
     const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, [row]);
 
-    expect(result).not.toBe(false);
     if (!result) throw new Error('Berechnung lieferte false');
+    expect(alsText(result)).toContain('03.03. 14:00-04.03. 08:00 (20)');
+    expect(alsText(result)).toContain('04.03. 08:00-04.03. 09:00 (0)');
+  });
 
-    const truncated = result.find(r => r.Pause === 20);
-    expect(truncated).toBeDefined();
-    expect(dayjs(truncated?.Beginn).format('YYYY-MM-DD HH:mm')).toBe('2026-03-03 14:00');
-    expect(dayjs(truncated?.Ende).format('YYYY-MM-DD HH:mm')).toBe('2026-03-03 08:00');
+  it.each([
+    ['14:00–20:00', '2026-03-03T14:00:00', '2026-03-03T20:00:00', '03.03. 14:00-04.03. 07:00 (5)'],
+    ['08:00–18:00', '2026-03-03T08:00:00', '2026-03-03T18:00:00', '03.03. 08:00-04.03. 07:00 (5)'],
+  ])('verlängert %s, ohne einen ungültigen Zeitraum zu erzeugen', (_name, Beginn, Ende, erwartet) => {
+    const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, [
+      { Beginn, Ende, Pause: 5 },
+    ]);
 
-    const rest = result.find(
-      r =>
-        dayjs(r.Beginn).format('YYYY-MM-DD HH:mm') === '2026-03-03 08:00' &&
-        dayjs(r.Ende).format('YYYY-MM-DD HH:mm') === '2026-03-04 07:00',
-    );
-    expect(rest).toBeDefined();
+    if (!result) throw new Error('Berechnung lieferte false');
+    expect(alsText(result)).toContain(erwartet);
+    expect(result.every(d => dayjs(d.Ende).isAfter(d.Beginn))).toBe(true);
+  });
+
+  it('lässt die Pause beim ersten Teil und ändert beim zweiten Lauf nichts', () => {
+    Storage.set('VorgabenU', {
+      Arbeitszeit: {
+        frueh: { aktiv: true, default: { beginn: '09:00', ende: '07:45', pause: 30 } },
+        spaet: { aktiv: false, default: { beginn: '14:00', ende: '22:00', pause: 30 } },
+        nacht: { aktiv: false, default: { beginn: '19:45', ende: '06:15', pause: 45 } },
+        sonder: { aktiv: false, beginn: '20:15', ende: '07:00', pause: 20 },
+        fahrzeit: '00:00',
+      },
+      Pers: { Bundesland: 'HE' },
+    } as unknown as IVorgabenU);
+
+    const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, []);
+
+    if (!result) throw new Error('Berechnung lieferte false');
+    expect(alsText(result)).toContain('04.03. 07:45-04.03. 08:00 (30)');
+    expect(alsText(result)).toContain('04.03. 08:00-04.03. 09:00 (0)');
+    expect(calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, result)).toBe(false);
+  });
+
+  it('schneidet auch einen vorhandenen Zeitraum, der beim Verlängern über 08:00 reicht', () => {
+    const row: IDatenBZ = { Beginn: '2026-03-04T06:00:00', Ende: '2026-03-04T10:00:00', Pause: 40 };
+
+    const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, [row]);
+
+    if (!result) throw new Error('Berechnung lieferte false');
+    expect(alsText(result)).toContain('03.03. 15:45-04.03. 08:00 (40)');
+    expect(alsText(result)).toContain('04.03. 08:00-04.03. 10:00 (0)');
   });
 
   it('verlängert einen überlappenden Zeitraum einfach, wenn das neue Ende vor dem nächsten Wechsel liegt', () => {
@@ -332,29 +374,8 @@ describe('calculateBereitschaftsZeiten – interne Zeitraum-Zusammenführung (vo
     expect(dayjs(extended?.Ende).format('YYYY-MM-DD HH:mm')).toBe('2026-03-04 07:00');
   });
 
-  it('splittet einen überlappenden Zeitraum am Wechsel, wenn der neue Beginn davor liegt', () => {
-    const row: IDatenBZ = { Beginn: '2026-03-04T06:00:00', Ende: '2026-03-04T10:00:00', Pause: 40 };
-
-    const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, [row]);
-
-    expect(result).not.toBe(false);
-    if (!result) throw new Error('Berechnung lieferte false');
-
-    const truncated = result.find(r => r.Pause === 40);
-    expect(truncated).toBeDefined();
-    expect(dayjs(truncated?.Beginn).format('YYYY-MM-DD HH:mm')).toBe('2026-03-04 08:00');
-    expect(dayjs(truncated?.Ende).format('YYYY-MM-DD HH:mm')).toBe('2026-03-04 10:00');
-
-    const front = result.find(
-      r =>
-        dayjs(r.Beginn).format('YYYY-MM-DD HH:mm') === '2026-03-03 15:45' &&
-        dayjs(r.Ende).format('YYYY-MM-DD HH:mm') === '2026-03-04 08:00',
-    );
-    expect(front).toBeDefined();
-  });
-
   it('verschiebt den Beginn eines überlappenden Zeitraums einfach, wenn kein Wechsel dazwischen liegt', () => {
-    const row: IDatenBZ = { Beginn: '2026-03-03T20:00:00', Ende: '2026-03-04T09:00:00', Pause: 50 };
+    const row: IDatenBZ = { Beginn: '2026-03-03T20:00:00', Ende: '2026-03-04T07:30:00', Pause: 50 };
 
     const result = calculateBereitschaftsZeiten(anfang, ende, ende, ende, false, false, false, [row]);
 
@@ -364,7 +385,7 @@ describe('calculateBereitschaftsZeiten – interne Zeitraum-Zusammenführung (vo
     const extended = result.find(r => r.Pause === 50);
     expect(extended).toBeDefined();
     expect(dayjs(extended?.Beginn).format('YYYY-MM-DD HH:mm')).toBe('2026-03-03 15:45');
-    expect(dayjs(extended?.Ende).format('YYYY-MM-DD HH:mm')).toBe('2026-03-04 09:00');
+    expect(dayjs(extended?.Ende).format('YYYY-MM-DD HH:mm')).toBe('2026-03-04 07:30');
   });
 
   it('splittet einen Zeitraum an der Monatsgrenze, wenn kein bestehender Zeitraum überlappt', () => {
