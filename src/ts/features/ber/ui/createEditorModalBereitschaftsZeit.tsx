@@ -12,6 +12,7 @@ import { default as Storage } from '@/shared/lib/storage/Storage';
 import { default as checkMaxTag } from '@/shared/lib/validation/checkMaxTag';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { getBereitschaftsZeitraumDaten, persistBereitschaftsZeitraumTableData } from '../model';
+import { zaehleEinsaetzeOhneZeitraum } from '../model/bereitschaftsEinsatzPruefungen';
 
 /**
  * Baut das Feld einer Spalte für eine bestehende Zeile: Beginn/Ende als `datetime-local` (Grenzen: Monat des Werts bis Monatsende), sonst Pause in Minuten (0-60).
@@ -221,11 +222,23 @@ export default function EditorModalBereitschaftsZeit(row: CustomTable<IDatenBZ> 
         return;
       }
 
+      // Hinweis statt Sperre: beim Teilen eines Zeitraums liegt der Rest erst mit dem nächsten Eintrag wieder drin.
+      const herausgefallen =
+        row instanceof Row ? zaehleEinsaetzeOhneZeitraum([...andereZeilen, row.cells], [...andereZeilen, values]) : 0;
+
       if (row instanceof Row) row.val(values);
       else row.rows.add(values);
 
       schliesseModal();
       persistBereitschaftsZeitraumTableData(table);
+
+      if (herausgefallen)
+        createSnackBar({
+          message: `Bereitschaft<br/>${herausgefallen === 1 ? '1 Einsatz liegt' : `${herausgefallen} Einsätze liegen`} jetzt außerhalb der Bereitschaftszeiträume. Bitte Einsatz oder Zeitraum anpassen.`,
+          status: 'warning',
+          timeout: 8000,
+          fixed: true,
+        });
     };
   }
 }

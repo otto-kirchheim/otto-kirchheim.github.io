@@ -79,9 +79,7 @@ export type PartialResolution =
   | { kind: 'extend-end'; updatedBz: IDatenBZ; newBz?: IDatenBZ }
   | { kind: 'extend-start'; updatedBz: IDatenBZ; newBz?: IDatenBZ };
 
-export type GapResolution =
-  | { kind: 'merge'; mergedBz: IDatenBZ; deletedBz: IDatenBZ }
-  | { kind: 'boundary'; updatedStartBz: IDatenBZ; updatedEndBz: IDatenBZ };
+export type GapResolution = { updatedStartBz: IDatenBZ; updatedEndBz: IDatenBZ };
 
 // ─── Sync-Absicherung ────────────────────────────────────────────────────────
 
@@ -160,7 +158,8 @@ export function classifyBzCoverage(
  *
  * @param startBz - BZ, in dem der Einsatz beginnt.
  * @param endBz - BZ, in dem der Einsatz endet.
- * @returns `boundary`: beide BZ werden an der ersten Wechselgrenze in der Lücke aneinandergelegt; ohne Grenze `merge`: `startBz` wird bis `endBz.Ende` verlängert und `endBz` entfällt.
+ * @returns Beide BZ, an der ersten Wechselgrenze in der Lücke aneinandergelegt; ohne Grenze reicht `startBz` bis
+ * `endBz.Beginn`, und `endBz` bleibt unverändert (dasselbe Objekt).
  */
 export function resolveGap(startBz: IDatenBZ, endBz: IDatenBZ): GapResolution {
   const von = dayjs(String(startBz.Ende));
@@ -168,13 +167,12 @@ export function resolveGap(startBz: IDatenBZ, endBz: IDatenBZ): GapResolution {
   // Über den Monatswechsel wird nie verschmolzen, auch wenn er genau auf einem Rand der Lücke liegt.
   const ersterMonatsBeginn = von.isSame(von.startOf('month')) ? von : von.startOf('month').add(1, 'month');
   const boundary = ersterMonatsBeginn.isSameOrBefore(bis) ? ersterMonatsBeginn : findFirstBoundaryInRange(von, bis);
-  if (boundary)
-    return {
-      kind: 'boundary',
-      updatedStartBz: { ...startBz, Ende: boundary.toISOString() },
-      updatedEndBz: { ...endBz, Beginn: boundary.toISOString() },
-    };
-  return { kind: 'merge', mergedBz: { ...startBz, Ende: endBz.Ende }, deletedBz: endBz };
+  // Nicht verschmelzen: `endBz` lässt sich nicht löschen, solange Einsätze darauf verweisen, und ohne Löschen
+  // lehnt der Server die Verlängerung darüber hinweg als Überschneidung ab.
+  return {
+    updatedStartBz: { ...startBz, Ende: (boundary ?? bis).toISOString() },
+    updatedEndBz: boundary ? { ...endBz, Beginn: boundary.toISOString() } : endBz,
+  };
 }
 
 /**

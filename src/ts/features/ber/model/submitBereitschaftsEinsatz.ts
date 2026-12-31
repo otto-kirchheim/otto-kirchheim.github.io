@@ -1,12 +1,7 @@
 import { LreType } from '@otto-kirchheim/nebengeld-shared';
 import { v4 as uuidv4 } from 'uuid';
 import { bereitschaftszeitraumApi } from './backend';
-import {
-  calculateBereitschaftsZeiten,
-  getBereitschaftsEinsatzDaten,
-  getBereitschaftsZeitraumDaten,
-  persistBereitschaftsEinsatzTableData,
-} from '.';
+import { calculateBereitschaftsZeiten, getBereitschaftsZeitraumDaten, persistBereitschaftsEinsatzTableData } from '.';
 import {
   classifyBzCoverage,
   ensureCompleteBzSynced,
@@ -27,7 +22,7 @@ import { default as setLoading } from '@/shared/ui/button-loading/setLoading';
 import dayjs from '@/shared/lib/date/configDayjs';
 import { getMonatFromBZ } from './monat';
 import istTelefonLre from './istTelefonLre';
-import { flushResource, scheduleAutoSave } from '@/shared/lib/autosave/autoSave';
+import { flushResource } from '@/shared/lib/autosave/autoSave';
 
 // ─── Submit-Hilfsfunktionen ──────────────────────────────────────────────────
 
@@ -72,77 +67,42 @@ function reloadBzTable(tableBZ: CustomHTMLTableElement<IDatenBZ>, monat: number)
 // ─── Coverage-Handler ────────────────────────────────────────────────────────
 
 /**
- * Schließt eine Lücke zwischen zwei Bereitschaftszeiträumen in Storage und Tabelle (Grenze setzen oder verschmelzen). Betroffene BZ-Zeilen werden als `modified` markiert; das Speichern übernimmt der Aufrufer.
+ * Ist `bz` dieselbe Zeile wie `original`? Ungesendete Zeilen haben keine `_id`, `undefined === undefined` träfe sie
+ * alle. Dann zählt der Zeitraum: Bereitschaftszeiträume überschneiden sich nicht.
+ */
+function istSelbeZeile(bz: IDatenBZ, original: IDatenBZ): boolean {
+  if (original._id) return bz._id === original._id;
+  return !bz._id && bz.__localState !== 'deleted' && bz.Beginn === original.Beginn && bz.Ende === original.Ende;
+}
+
+/**
+ * Schließt eine Lücke zwischen zwei Bereitschaftszeiträumen in Storage und Tabelle. Geänderte BZ-Zeilen werden als `modified` markiert; das Speichern übernimmt der Aufrufer.
  *
  * @param coverage - `gap`-Coverage.
  * @param tableBZ - BZ-Tabellenelement.
- * @param tableBE - BE-Tabellenelement (Verweise auf einen entfernten BZ werden umgehängt).
  * @param monat - Monat (1-12) des Einsatzes.
  * @param savedData - Alle BZ-Zeilen aus dem Storage (die Lücke kann über den Monatswechsel gehen).
- * @returns `needsBeFlush`: `true`, wenn BE-Zeilen auf einen gelöschten BZ verwiesen haben und deshalb ebenfalls gespeichert werden müssen.
  */
 function handleGap(
   coverage: Extract<BzCoverage, { kind: 'gap' }>,
   tableBZ: CustomHTMLTableElement<IDatenBZ>,
-  tableBE: CustomHTMLTableElement<IDatenBE>,
   monat: number,
   savedData: IDatenBZ[],
-): { needsBeFlush: boolean } {
-  const resolution = resolveGap(coverage.startBz, coverage.endBz);
-  let needsBeFlush = false;
-
-  if (resolution.kind === 'merge') {
-    const { mergedBz, deletedBz } = resolution;
-    const deletedId = deletedBz._id;
-    Storage.set(
-      'dataBZ',
-      savedData.filter(bz => bz._id !== deletedId).map(bz => (bz._id === mergedBz._id ? mergedBz : bz)),
-    );
-    if (deletedId) {
-      Storage.set(
-        'dataBE',
-        Storage.get<IDatenBE[]>('dataBE', { default: [] }).map(be =>
-          be.Bereitschaftszeitraum?.includes(deletedId)
-            ? {
-                ...be,
-                Bereitschaftszeitraum: be.Bereitschaftszeitraum!.map(id =>
-                  id === deletedId ? (mergedBz._id ?? id) : id,
-                ),
-              }
-            : be,
-        ),
-      );
-      let beChanged = false;
-      for (const row of tableBE.instance.rows.array) {
-        const ref = row.cells.Bereitschaftszeitraum;
-        if (!ref?.includes(deletedId)) continue;
-        row.val({
-          ...row.cells,
-          Bereitschaftszeitraum: ref.map(id => (id === deletedId ? (mergedBz._id ?? id) : id)),
-        });
-        beChanged = true;
-      }
-      if (beChanged) scheduleAutoSave('BE'); // redundant (val() hat _notifyChange() bereits ausgeloest), aber harmlos
-      needsBeFlush = true;
-    }
-    reloadBzTable(tableBZ, monat);
-    const mergedRow = tableBZ.instance.rows.findById(mergedBz._id);
-    if (mergedRow) mergedRow._state = 'modified';
-  } else {
-    const { updatedStartBz, updatedEndBz } = resolution;
-    Storage.set(
-      'dataBZ',
-      savedData.map(bz => {
-        if (bz._id === updatedStartBz._id) return updatedStartBz;
-        if (bz._id === updatedEndBz._id) return updatedEndBz;
-        return bz;
-      }),
-    );
-    reloadBzTable(tableBZ, monat);
-    for (const id of [updatedStartBz._id, updatedEndBz._id]) {
-      const row = tableBZ.instance.rows.findById(id);
-      if (row) row._state = 'modified';
-    }
+): void {
+  const { updatedStartBz, updatedEndBz } = resolveGap(coverage.startBz, coverage.endBz);
+  Storage.set(
+    'dataBZ',
+    savedData.map(bz => {
+      if (istSelbeZeile(bz, coverage.startBz)) return updatedStartBz;
+      if (istSelbeZeile(bz, coverage.endBz)) return updatedEndBz;
+      return bz;
+    }),
+  );
+  reloadBzTable(tableBZ, monat);
+  const geaendert = updatedEndBz === coverage.endBz ? [updatedStartBz] : [updatedStartBz, updatedEndBz];
+  for (const { _id } of geaendert) {
+    const row = tableBZ.instance.rows.findById(_id);
+    if (row) row._state = 'modified';
   }
 
   createSnackBar({
@@ -151,7 +111,6 @@ function handleGap(
     timeout: 3000,
     fixed: true,
   });
-  return { needsBeFlush };
 }
 
 /**
@@ -173,7 +132,8 @@ function handlePartial(
   savedData: IDatenBZ[],
 ): void {
   const resolution = resolvePartial(coverage, einsatzStart, einsatzEnd);
-  const updatedAll = savedData.map(bz => (bz._id === resolution.updatedBz._id ? resolution.updatedBz : bz));
+  const original = (coverage.startBz ?? coverage.endBz)!;
+  const updatedAll = savedData.map(bz => (istSelbeZeile(bz, original) ? resolution.updatedBz : bz));
   if (resolution.newBz) updatedAll.push(resolution.newBz);
   Storage.set('dataBZ', updatedAll);
   reloadBzTable(tableBZ, monat);
@@ -326,13 +286,11 @@ export default async function submitBereitschaftsEinsatz(
     if (!berZeit) return failWith(COVERAGE_WARNING[coverage.kind], 'warning', 5000);
 
     const savedData = Storage.get<IDatenBZ[]>('dataBZ', { default: [] });
-    const savedBeData = Storage.get<IDatenBE[]>('dataBE', { default: [] });
     const monat = einsatzStart.month() + 1;
     const monthBzs = savedData.filter(item => getMonatFromBZ(item) === monat);
     const otherMonths = savedData.filter(item => getMonatFromBZ(item) !== monat);
 
     try {
-      let needsBeFlush = false;
       let lokalesEnde = einsatzEnd;
       let lokal: BzCoverage = coverage;
       // Über Silvester: Januar-Anteil direkt auf dem Server, lokal nur noch bis zum Jahreswechsel.
@@ -347,20 +305,17 @@ export default async function submitBereitschaftsEinsatz(
         );
       }
 
-      if (lokal.kind === 'gap') ({ needsBeFlush } = handleGap(lokal, tableBZ, tableBE, monat, savedData));
+      if (lokal.kind === 'gap') handleGap(lokal, tableBZ, monat, savedData);
       else if (lokal.kind === 'partial') handlePartial(lokal, einsatzStart, lokalesEnde, tableBZ, monat, savedData);
       else if (lokal.kind === 'none') handleNone(einsatzStart, lokalesEnde, tableBZ, monat, monthBzs, otherMonths);
 
       await flushResource('BZ');
-      if (needsBeFlush) await flushResource('BE');
       coverage = classifyBzCoverage(await getBzFuerEinsatz(einsatzStart, einsatzEnd), einsatzStart, einsatzEnd);
     } catch (error) {
       // Der gemerkte Stand gehört dem vorherigen Benutzer.
       if (!derselbeBenutzer()) return verwerfen();
       Storage.set('dataBZ', savedData);
-      Storage.set('dataBE', savedBeData);
       reloadBzTable(tableBZ, monat);
-      tableBE.instance.rows.load(getBereitschaftsEinsatzDaten());
       return failWith(
         `Fehler beim Anlegen des Zeitraums: ${error instanceof Error ? error.message : String(error)}`,
         'error',

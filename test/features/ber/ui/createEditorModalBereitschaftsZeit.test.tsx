@@ -11,6 +11,7 @@ const {
   persistBereitschaftsZeitraumTableDataMock,
   storageGetMock,
   hideMock,
+  getBereitschaftsEinsatzDatenMock,
 } = (vi as typeof vi & { hoisted: <T>(factory: () => T) => T }).hoisted(() => ({
   showModalMock: vi.fn(),
   createSnackBarMock: vi.fn(),
@@ -18,6 +19,7 @@ const {
   persistBereitschaftsZeitraumTableDataMock: vi.fn(),
   storageGetMock: vi.fn(),
   hideMock: vi.fn(),
+  getBereitschaftsEinsatzDatenMock: vi.fn(),
 }));
 
 vi.mock('@/shared/ui/modal/showModal', () => ({ schliesseModal: hideMock, default: showModalMock }));
@@ -34,6 +36,7 @@ vi.mock('@/shared/lib/storage/Storage', () => ({
 }));
 
 vi.mock('@/features/ber/model', () => ({
+  getBereitschaftsEinsatzDaten: getBereitschaftsEinsatzDatenMock,
   getBereitschaftsZeitraumDaten: getBereitschaftsZeitraumDatenMock,
   persistBereitschaftsZeitraumTableData: persistBereitschaftsZeitraumTableDataMock,
 }));
@@ -115,6 +118,7 @@ describe('EditorModalBereitschaftsZeit', () => {
     document.body.innerHTML = '';
     vi.clearAllMocks();
     getBereitschaftsZeitraumDatenMock.mockImplementation((data?: IDatenBZ[]) => data ?? []);
+    getBereitschaftsEinsatzDatenMock.mockReturnValue([]);
     storageGetMock.mockImplementation((key: string) => (key === 'Jahr' ? 2025 : 6));
   });
 
@@ -175,6 +179,24 @@ describe('EditorModalBereitschaftsZeit', () => {
 
       expect(row.cells.Pause).toBe(15);
       expect(hideMock).toHaveBeenCalledTimes(1);
+      expect(persistBereitschaftsZeitraumTableDataMock).toHaveBeenCalledWith(table);
+    });
+
+    it.each([
+      ['weist darauf hin, wenn ein Einsatz aus dem Zeitraum fällt', '2025-06-10T12:00', 1],
+      ['meldet nichts, solange der Einsatz drin bleibt', '2025-06-10T20:00', 0],
+    ])('%s (gespeichert wird trotzdem)', (_name, neuesEnde, meldungen) => {
+      getBereitschaftsEinsatzDatenMock.mockReturnValue([{ Tag: '10.06.2025', Beginn: '13:00', Ende: '14:00' }]);
+      const table = makeTable([
+        { _id: 'bz1', Beginn: '2025-06-10T08:00:00.000Z', Ende: '2025-06-10T16:00:00.000Z', Pause: 0 } as IDatenBZ,
+      ]);
+      setupShowModalMock();
+      EditorModalBereitschaftsZeit(table.rows.array[0], 'Bearbeiten');
+      setFormValues(getForm(), '2025-06-10T10:00', neuesEnde, '0');
+
+      getSubmit()({ preventDefault: vi.fn() } as unknown as Event);
+
+      expect(createSnackBarMock).toHaveBeenCalledTimes(meldungen);
       expect(persistBereitschaftsZeitraumTableDataMock).toHaveBeenCalledWith(table);
     });
 

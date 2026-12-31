@@ -132,25 +132,10 @@ function createBZ(Beginn: string, Ende: string, id?: string): IDatenBZ {
   return { Beginn, Ende, Pause: 0, ...(id ? { _id: id } : {}) } as IDatenBZ;
 }
 
-type MockBERow = { cells: IDatenBE; _state: string; val: (value: IDatenBE) => void };
-
-/** Spiegelt `Row.val()`s Semantik (Zellen setzen + `unchanged` -> `modified`) fürs Mock. */
-function makeMockBERow(cells: IDatenBE, state = 'unchanged'): MockBERow {
-  const row: MockBERow = {
-    cells,
-    _state: state,
-    val(value) {
-      row.cells = value;
-      if (row._state === 'unchanged') row._state = 'modified';
-    },
-  };
-  return row;
-}
-
 function createTableBEMock() {
   const addMock = vi.fn();
   const loadMock = vi.fn();
-  const rowsArray: MockBERow[] = [];
+  const rowsArray: unknown[] = [];
   const ftBE = { rows: { add: addMock, load: loadMock, array: rowsArray } };
   const table = document.createElement('table') as HTMLTableElement & { instance: typeof ftBE };
   table.id = 'tableBE';
@@ -428,28 +413,41 @@ describe('submitBereitschaftsEinsatz', () => {
   });
 
   describe('Gap-Auflösung (berZeit)', () => {
-    it('mergt zwei BZs wenn Lücke keine Grenze enthält', async () => {
+    it('verlängert den ersten BZ bis zum zweiten, wenn die Lücke keine Grenze enthält', async () => {
       // Gap 10:00Z–12:00Z has no 08:00 or month boundary (UTC: 08:00Z already before the gap start)
       const bz1 = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z', 'bz1');
       const bz2 = createBZ('2023-04-12T12:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz2');
       storageStore.set('dataBZ', [bz1, bz2]);
+      getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
 
       const modal = createModal({ ZeitVon: '09:00', ZeitBis: '16:00', berZeit: true });
-      const { table: tableBE } = createTableBEMock();
+      const { table: tableBE, addMock } = createTableBEMock();
       const { table: tableBZ, loadMock } = createTableBZMock();
-
-      const merged = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz1');
-      getBereitschaftsZeitraumDatenMock.mockReturnValueOnce([bz1, bz2]).mockReturnValue([merged]);
 
       const result = await submitBereitschaftsEinsatz(modal, tableBE, tableBZ);
 
       expect(result).toBe(true);
       expect(loadMock).toHaveBeenCalledTimes(1);
-      // Merged BZ should be in Storage (bz2 removed, bz1 extended to bz2.Ende)
-      const storedBzs = (storageStore.get('dataBZ') as IDatenBZ[]) ?? [];
-      expect(storedBzs).toHaveLength(1);
-      expect(storedBzs[0]._id).toBe('bz1');
-      expect(storedBzs[0].Ende).toBe('2023-04-12T22:00:00.000Z');
+      // Kein BZ entfällt: ein Löschen lehnte der Server ab, solange Einsätze auf ihm liegen.
+      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: bz2.Beginn }, bz2]);
+      expect(addMock).toHaveBeenCalledWith(expect.objectContaining({ Bereitschaftszeitraum: ['bz1', 'bz2'] }));
+    });
+
+    it('ändert bei ungesendeten Zeiträumen ohne _id nur die beiden an der Lücke', async () => {
+      const bz1 = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z');
+      const bz2 = createBZ('2023-04-12T12:00:00.000Z', '2023-04-12T22:00:00.000Z');
+      const bz3 = createBZ('2023-04-14T07:00:00.000Z', '2023-04-14T22:00:00.000Z');
+      storageStore.set('dataBZ', [bz1, bz2, bz3]);
+      getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
+
+      const modal = createModal({ ZeitVon: '09:00', ZeitBis: '16:00', berZeit: true });
+      const { table: tableBE } = createTableBEMock();
+      const { table: tableBZ } = createTableBZMock();
+
+      const result = await submitBereitschaftsEinsatz(modal, tableBE, tableBZ);
+
+      expect(result).toBe(true);
+      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: bz2.Beginn }, bz2, bz3]);
     });
 
     it('passt beide BZs bei 08:00-Grenze in der Lücke an', async () => {
@@ -487,41 +485,29 @@ describe('submitBereitschaftsEinsatz', () => {
       expect(storedBzs.find((b: IDatenBZ) => b._id === 'bz1')?.Ende).toBe('2023-04-12T06:00:00.000Z');
       expect(storedBzs.find((b: IDatenBZ) => b._id === 'bz2')?.Beginn).toBe('2023-04-12T06:00:00.000Z');
     });
+  });
 
-    it('aktualisiert verknüpfte Bereitschaftseinsätze wenn ein gemergter BZ gelöscht wird', async () => {
+  describe('Partial-Auflösung (berZeit)', () => {
+    it('erweitert bei ungesendeten Zeiträumen ohne _id nur den betroffenen', async () => {
       vi.clearAllMocks();
       flushResourceMock.mockResolvedValue(undefined);
       getBereitschaftsEinsatzDatenMock.mockReturnValue([]);
+      const bz1 = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z');
+      const bz2 = createBZ('2023-04-03T07:00:00.000Z', '2023-04-03T22:00:00.000Z');
+      const bz3 = createBZ('2023-04-05T07:00:00.000Z', '2023-04-05T22:00:00.000Z');
+      storageStore.set('dataBZ', [bz1, bz2, bz3]);
+      getBereitschaftsZeitraumDatenMock.mockImplementation(() => storageStore.get('dataBZ'));
 
-      const bz1 = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T10:00:00.000Z', 'bz1');
-      const bz2 = createBZ('2023-04-12T12:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz2');
-      storageStore.set('dataBZ', [bz1, bz2]);
-      storageStore.set('dataBE', [
-        { Tag: '11.04.2023', Beginn: '13:00', Ende: '14:00', LRE: 'LRE 2', Bereitschaftszeitraum: ['bz2'] },
-      ]);
-
-      const modal = createModal({ ZeitVon: '09:00', ZeitBis: '16:00', berZeit: true });
-      const { table: tableBE, rowsArray } = createTableBEMock();
-      rowsArray.push(makeMockBERow({ Bereitschaftszeitraum: ['bz2'] } as unknown as IDatenBE));
-      const { table: tableBZ, loadMock } = createTableBZMock();
-
-      const merged = createBZ('2023-04-12T07:00:00.000Z', '2023-04-12T22:00:00.000Z', 'bz1');
-      getBereitschaftsZeitraumDatenMock.mockReturnValueOnce([bz1, bz2]).mockReturnValue([merged]);
+      const modal = createModal({ ZeitVon: '09:00', ZeitBis: '14:00', berZeit: true });
+      const { table: tableBE } = createTableBEMock();
+      const { table: tableBZ } = createTableBZMock();
 
       const result = await submitBereitschaftsEinsatz(modal, tableBE, tableBZ);
 
       expect(result).toBe(true);
-      expect(loadMock).toHaveBeenCalledTimes(1);
-      expect(scheduleAutoSaveMock).toHaveBeenCalledWith('BE');
-      expect(flushResourceMock).toHaveBeenCalledWith('BE');
-      const storedBes = (storageStore.get('dataBE') as { Bereitschaftszeitraum?: string[] }[]) ?? [];
-      expect(storedBes[0]?.Bereitschaftszeitraum).toEqual(['bz1']);
-      expect(rowsArray[0]?.cells.Bereitschaftszeitraum).toEqual(['bz1']);
-      expect(rowsArray[0]?._state).toBe('modified');
+      expect(storageStore.get('dataBZ')).toEqual([{ ...bz1, Ende: '2023-04-12T12:00:00.000Z' }, bz2, bz3]);
     });
-  });
 
-  describe('Partial-Auflösung (berZeit)', () => {
     it('erweitert vorhandenen BZ ans Ende wenn nur der Start abgedeckt ist', async () => {
       vi.clearAllMocks();
       flushResourceMock.mockResolvedValue(undefined);

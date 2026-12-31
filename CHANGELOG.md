@@ -59,6 +59,11 @@ dazugekommen ist (wird beim Commit gepflegt); die Einzelheiten stehen in den Com
   keine km mehr.
 - Zeitumstellung: Dauer von Bereitschaftseinsätzen, Anwesenheiten, Entgeltausgleich und automatisch berechnete Zeiten
   stimmen.
+- Bereitschaft: Beim Anlegen eines Einsatzes mit „Zeitraum anlegen“ konnten noch nicht gesendete Zeiträume durch Kopien
+  eines anderen ersetzt werden.
+- Bereitschaft: Lag zwischen zwei Zeiträumen eine Lücke ohne 8-Uhr- oder Monatsgrenze, ließ sich die Anpassung nicht
+  speichern. Jetzt wird der erste Zeitraum bis zum zweiten verlängert, beide bleiben bestehen.
+- Bereitschaft: Fällt beim Bearbeiten eines Zeitraums ein Einsatz heraus, erscheint ein Hinweis.
 
 ### Änderungen
 

@@ -1,10 +1,36 @@
 import { LreType } from '@otto-kirchheim/nebengeld-shared';
 import { B_WECHSEL_MINUTE, B_WECHSEL_STUNDE, getBereitschaftsEinsatzDaten } from '.';
 import isSameBereitschaftsEinsatz from './isSameBereitschaftsEinsatz';
-import type { IDatenBE } from '@/types';
+import { classifyBzCoverage } from './bzCoverage';
+import type { IDatenBE, IDatenBZ } from '@/types';
 import dayjs from '@/shared/lib/date/configDayjs';
 
 // ─── Geteilte Validatoren ────────────────────────────────────────────────────
+
+/** Beginn und Ende eines Einsatzes; liegt das Ende nicht nach dem Beginn, ist es am Folgetag. */
+function zeitfenster(be: IDatenBE): { start: ReturnType<typeof dayjs>; end: ReturnType<typeof dayjs> } {
+  const beDate = dayjs(be.Tag, 'DD.MM.YYYY').format('YYYY-MM-DD');
+  const start = dayjs(`${beDate}T${be.Beginn}`);
+  const end = dayjs(`${beDate}T${be.Ende}`);
+  return { start, end: end.isAfter(start) ? end : end.add(1, 'day') };
+}
+
+/**
+ * Zählt die Einsätze, die durch das Ändern eines Bereitschaftszeitraums herausfallen.
+ *
+ * @param vorher - Nicht gelöschte Zeiträume vor der Änderung.
+ * @param nachher - Nicht gelöschte Zeiträume nach der Änderung.
+ * @returns Anzahl der Einsätze, die `vorher` voll abgedeckt hat und `nachher` nicht mehr.
+ */
+export function zaehleEinsaetzeOhneZeitraum(vorher: IDatenBZ[], nachher: IDatenBZ[]): number {
+  return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }).filter(be => {
+    const { start, end } = zeitfenster(be);
+    return (
+      classifyBzCoverage(vorher, start, end).kind === 'complete' &&
+      classifyBzCoverage(nachher, start, end).kind !== 'complete'
+    );
+  }).length;
+}
 
 /**
  * Prüft, ob der Einsatz einen bestehenden überschneidet. Liegt das Ende eines vorhandenen Einsatzes nicht nach dessen Beginn, gilt es als am Folgetag.
@@ -21,11 +47,8 @@ export function hasOverlap(
 ): boolean {
   return getBereitschaftsEinsatzDaten(undefined, undefined, { excludeDeleted: true, scope: 'all' }).some(be => {
     if (exclude && isSameBereitschaftsEinsatz(be, exclude)) return false;
-    const beDate = dayjs(be.Tag, 'DD.MM.YYYY').format('YYYY-MM-DD');
-    const existingStart = dayjs(`${beDate}T${be.Beginn}`);
-    const existingEndRaw = dayjs(`${beDate}T${be.Ende}`);
-    const existingEnd = existingEndRaw.isAfter(existingStart) ? existingEndRaw : existingEndRaw.add(1, 'day');
-    return einsatzStart.isBefore(existingEnd) && existingStart.isBefore(einsatzEnd);
+    const { start, end } = zeitfenster(be);
+    return einsatzStart.isBefore(end) && start.isBefore(einsatzEnd);
   });
 }
 
